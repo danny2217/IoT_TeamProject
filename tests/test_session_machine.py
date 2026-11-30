@@ -174,7 +174,7 @@ class Gaze(unittest.TestCase):
 
 class Failures(unittest.TestCase):
     def test_missing_camera_is_an_error(self):
-        h = Harness()
+        h = Harness(capture_retries=0)
         h.send(type="button")
         h.send(type="button")
         h.run(3.7)
@@ -198,7 +198,7 @@ class Failures(unittest.TestCase):
         self.assertEqual(h.m.state, CAPTURE)
 
     def test_compose_error_and_timeout(self):
-        h = Harness(shots=1, expected_cameras=("node2",))
+        h = Harness(shots=1, expected_cameras=("node2",), compose_retries=0)
         for _ in range(2):
             h.send(type="button")
         h.run(3.7)
@@ -208,7 +208,7 @@ class Failures(unittest.TestCase):
         h.send(type="compose_result", session_id=h.m.session_id, status="ERROR", error="disk full")
         self.assertEqual((h.m.state, h.m.error), (ERROR, "disk full"))
 
-        h2 = Harness(shots=1, expected_cameras=("node2",))
+        h2 = Harness(shots=1, expected_cameras=("node2",), compose_retries=0)
         for _ in range(2):
             h2.send(type="button")
         h2.run(3.7)
@@ -316,6 +316,135 @@ class ArduinoText(unittest.TestCase):
                 for line in cmd[4:].split("|"):
                     self.assertLessEqual(len(line), 16, cmd)
                     self.assertTrue(line.isascii(), cmd)
+
+
+class NodeLossAndRetry(unittest.TestCase):
+    """Week 14: node offline detection, re-shoot and compose retry."""
+
+    def _to_compose(self, h):
+        for _ in range(2):
+            h.send(type="button")
+        h.run(3.7)
+        h.cameras_report()
+        h.run(0.1)
+        h.send(type="button")
+        self.assertEqual(h.m.state, COMPOSE)
+
+    def test_offline_camera_blocks_start(self):
+        h = Harness()
+        h.send(type="node_status", node="node3", online=False)
+        h.send(type="proximity", event="WAKE_UP")
+        h.send(type="gesture", gesture="PALM")
+        self.assertEqual((h.m.state, h.m.error), (ERROR, "node3 offline"))
+        self.assertIsNone(h.m.session_id)
+        h.run(5.1)
+        self.assertEqual(h.m.state, IDLE)
+        h.send(type="node_status", node="node3", online=True)
+        h.send(type="gesture", gesture="PALM")
+        self.assertEqual(h.m.state, IDLE)
+        self.assertIsNotNone(h.m.session_id)
+
+    def test_offline_compose_node_blocks_start_from_sleep(self):
+        h = Harness()
+        h.send(type="node_status", node="node4", online=False)
+        h.send(type="button")
+        self.assertEqual((h.m.state, h.m.error), (ERROR, "node4 offline"))
+
+    def test_unknown_or_other_nodes_do_not_block(self):
+        h = Harness()
+        h.send(type="node_status", node="kiosk", online=False)
+        h.send(type="button")
+        self.assertEqual(h.m.state, IDLE)
+        self.assertIsNotNone(h.m.session_id)
+
+    def test_check_can_be_switched_off(self):
+        h = Harness(check_nodes=False)
+        h.send(type="node_status", node="node2", online=False)
+        h.send(type="button")
+        self.assertEqual(h.m.state, IDLE)
+        self.assertIsNotNone(h.m.session_id)
+
+    def test_camera_lost_mid_session_fails_at_once(self):
+        h = Harness()
+        h.send(type="button")
+        h.send(type="button")
+        h.run(3.7)
+        self.assertEqual(h.m.state, CAPTURE)
+        h.send(type="node_status", node="node2", online=False)
+        self.assertEqual((h.m.state, h.m.error), (ERROR, "node2 offline"))
+
+    def test_compose_node_lost_only_matters_in_compose(self):
+        h = Harness()
+        h.send(type="button")
+        h.send(type="button")
+        h.run(1.0)
+        h.send(type="node_status", node="node4", online=False)
+        self.assertEqual(h.m.state, COUNTDOWN)       # cameras still fine: keep shooting
+
+    def test_missing_photo_is_shot_again_once(self):
+        h = Harness(shots=1)
+        h.send(type="button")
+        h.send(type="button")
+        h.run(3.7)
+        sid = h.m.session_id
+        h.send(type="capture_done", session_id=sid, shot=1, node="node2")
+        h.run(10.1)                                  # node3 silent -> retry
+        self.assertEqual(h.m.state, CAPTURE)
+        self.assertEqual(len(h.of("capture")), 2)
+        self.assertEqual(h.of("capture")[-1]["shot"], 1)
+        h.send(type="capture_done", session_id=sid, shot=1, node="node2")
+        h.send(type="capture_done", session_id=sid, shot=1, node="node3")
+        h.run(0.1)
+        self.assertEqual(h.m.state, SELECT)
+
+    def test_second_miss_is_an_error(self):
+        h = Harness(shots=1)
+        h.send(type="button")
+        h.send(type="button")
+        h.run(3.7)
+        h.run(10.6)                                  # first try times out -> retry
+        h.run(10.6)                                  # retry times out too
+        self.assertEqual((h.m.state, h.m.error), (ERROR, "no photo node2,node3"))
+
+    def test_retry_budget_is_per_shot(self):
+        h = Harness(shots=2)
+        h.send(type="button")
+        h.send(type="button")
+        h.run(3.7)
+        sid = h.m.session_id
+        h.run(10.6)                                  # shot 1 retried
+        h.cameras_report()
+        h.run(1.6 + 3.2)                             # shot 2 countdown
+        self.assertEqual((h.m.state, h.m.shot), (CAPTURE, 2))
+        h.run(10.6)                                  # shot 2 gets its own retry
+        self.assertEqual(h.m.state, CAPTURE)
+        self.assertEqual(len([c for c in h.of("capture") if c["session_id"] == sid]), 4)
+
+    def test_compose_error_is_retried_then_ok(self):
+        h = Harness(shots=1, expected_cameras=("node2",))
+        self._to_compose(h)
+        sid = h.m.session_id
+        h.send(type="compose_result", session_id=sid, status="ERROR", error="missing shot 1 front")
+        self.assertEqual(h.m.state, COMPOSE)
+        h.run(2.1)
+        self.assertEqual(len(h.of("compose")), 2)
+        h.send(type="compose_result", session_id=sid, status="OK", url="http://x/r/1")
+        self.assertEqual((h.m.state, h.m.url), (DONE, "http://x/r/1"))
+
+    def test_compose_fails_after_retry(self):
+        h = Harness(shots=1, expected_cameras=("node2",))
+        self._to_compose(h)
+        h.run(30.1)                                  # timeout -> retry after 2 s
+        h.run(2.1)
+        self.assertEqual(len(h.of("compose")), 2)
+        h.run(30.1)
+        self.assertEqual((h.m.state, h.m.error), (ERROR, "compose timeout"))
+
+    def test_compose_node_offline_fails_compose_at_once(self):
+        h = Harness(shots=1, expected_cameras=("node2",))
+        self._to_compose(h)
+        h.send(type="node_status", node="node4", online=False)
+        self.assertEqual((h.m.state, h.m.error), (ERROR, "node4 offline"))
 
 
 if __name__ == "__main__":

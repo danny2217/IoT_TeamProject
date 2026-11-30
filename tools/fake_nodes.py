@@ -17,7 +17,14 @@ Options:
     --people 3          face_count (3+ = 2x2 wide layout)
     --color 2           fingers shown at frame selection (1 white, 2 pink, 3 blue, 4 black)
     --look-away         gaze_ok=false at the first countdown, fixed after 2.5 s
-    --drop node3        that camera never answers (tests the error path)
+    --drop node3        that camera never answers (tests the re-shoot, then the error path)
+    --fail-compose 1    Node 4 answers ERROR this many times before OK (tests compose retry)
+    --lose node3        that node goes offline during the first countdown (tests node loss)
+
+While running, the fake nodes report booth/status/node2..4 as online, like the real
+nodes do, so Node 1's node check lets sessions start. On exit the status each node had
+before is put back (offline if there was none).
+Do not run this while the real Nodes 2-4 are running: both would answer.
 """
 
 import argparse
@@ -33,6 +40,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from common.booth_mqtt import T, connect, disconnect, make_payload, parse_payload  # noqa: E402
 
 NODE = "fake"
+FAKED = ("node2", "node3", "node4")
 
 
 def log(msg):
@@ -49,6 +57,8 @@ def main():
     parser.add_argument("--color", type=int, default=2, choices=[1, 2, 3, 4])
     parser.add_argument("--look-away", action="store_true")
     parser.add_argument("--drop", default="", help="camera node that never answers, e.g. node3")
+    parser.add_argument("--fail-compose", type=int, default=0, help="ERROR answers before OK")
+    parser.add_argument("--lose", default="", help="node that goes offline mid-session, e.g. node3")
     args = parser.parse_args()
 
     finished = threading.Event()
@@ -68,12 +78,14 @@ def main():
         log(f"visitor shows {name}" + (f" {value}" if value else ""))
         pub(T.GESTURE, session_id=None, gesture=name, value=value, confidence=0.9)
 
-    def on_state(d):
+    def on_state(d, retained=False):
         key = (d.get("state"), d.get("session_id"), d.get("shot"))
         if key == seen["key"]:
             return
         seen["key"] = key
         state, sid = d.get("state"), d.get("session_id")
+        if retained and state in ("DONE", "ERROR"):
+            return                       # left over from an earlier session, not ours
         if state == "DONE":
             log(f"session finished, QR url = {d.get('url')}")
             if args.once:
@@ -89,6 +101,10 @@ def main():
         elif state == "IDLE" and sid:
             later(1.0, gesture, "V_SIGN")
         elif state == "COUNTDOWN":
+            if args.lose and not lost["done"]:
+                lost["done"] = True
+                later(0.5, lambda: (log(f"{args.lose} goes offline (--lose)"),
+                                    status(args.lose, "offline")))
             pub(T.FACES, session_id=sid, face_count=args.people)
             if args.look_away and not looked_away["done"]:
                 looked_away["done"] = True
@@ -119,9 +135,22 @@ def main():
                   lambda f=fields: (log(f"{f['node']} photo {f['file']}"),
                                     pub(T.CAPTURE_DONE, **f)))
 
+    compose_fails = {"left": args.fail_compose}
+    lost = {"done": False}
+
+    def status(node, state):
+        client_box["c"].publish(T.STATUS.format(node=node),
+                                make_payload(node=node, state=state, fake=True), qos=1, retain=True)
+
     def on_compose(d):
         sid = d["session_id"]
         layout = "wide" if args.people >= 3 else "vertical"
+        if compose_fails["left"] > 0:
+            compose_fails["left"] -= 1
+            later(1.0, lambda: (log("node4 answers ERROR (--fail-compose)"),
+                                pub(T.COMPOSE_RESULT, session_id=sid, status="ERROR",
+                                    error="missing shot 1 side", url=None)))
+            return
         later(1.5, lambda: (log(f"node4 composed {layout} / {d['frame_color']}"),
                             pub(T.COMPOSE_RESULT, session_id=sid, status="OK", layout=layout,
                                 best_shot=f"{sid}_2_front.jpg",
@@ -132,13 +161,25 @@ def main():
 
     def on_message(client, userdata, msg):
         data = parse_payload(msg.payload)
-        if data is not None and msg.topic in handlers:
+        if msg.topic.startswith(status_prefix):
+            node = msg.topic[len(status_prefix):]
+            if node in FAKED and node not in before and not (data or {}).get("fake"):
+                before[node] = msg.payload        # real status from before we started
+            return
+        if data is not None and msg.topic == T.SESSION_STATE:
+            on_state(data, retained=msg.retain)
+        elif data is not None and msg.topic in handlers:
             handlers[msg.topic](data)
 
+    status_prefix = T.STATUS.format(node="")
+    before = {}
     client = connect(NODE, args.host, on_message=on_message,
-                     subscriptions=[(topic, 1) for topic in handlers])
+                     subscriptions=[(topic, 1) for topic in handlers] + [(status_prefix + "+", 1)])
     client_box["c"] = client
     client.loop_start()
+    time.sleep(0.5)                       # collect the retained real statuses first
+    for node in FAKED:
+        status(node, "online")
     if args.wake:
         later(1.0, lambda: (log("visitor walks up (WAKE_UP 82 cm)"),
                             pub(T.PROXIMITY, event="WAKE_UP", distance_cm=82.0)))
@@ -148,6 +189,11 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        for node in FAKED:
+            if node in before:
+                client.publish(T.STATUS.format(node=node), before[node], qos=1, retain=True)
+            else:
+                status(node, "offline")
         disconnect(client, NODE)
         client.loop_stop()
 

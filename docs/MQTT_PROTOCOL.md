@@ -1,4 +1,4 @@
-# MQTT 통신 규약 (v1.2)
+# MQTT 통신 규약 (v1.3)
 
 모든 노드는 이 문서의 토픽 이름과 Payload 형식을 따른다. 토픽 이름은 코드에 직접 쓰지 말고 `common/booth_mqtt.py`의 `T` 상수를 사용한다.
 
@@ -41,6 +41,9 @@
 
 `state`: `online` | `offline`
 
+- Node 1은 `node2`, `node3`(카메라), `node4`(합성)의 상태를 본다 (v1.3). 마지막 상태가 `offline`인 노드가 있으면 세션을 시작하지 않고 ERROR `"node3 offline"`을 보낸다. 한 번도 상태를 보내지 않은 노드는 정상으로 본다.
+- 같은 이름으로 두 프로그램이 접속하면 MQTT client id가 겹쳐 서로 끊긴다. 그래서 HC-SR04 프로그램은 `sensor3`라는 별도 이름을 쓴다 (v1.3). 노드 이름 하나에 프로그램 하나.
+
 ### 3.2 `booth/sensor/proximity`
 
 ```json
@@ -82,13 +85,15 @@ SLEEP → IDLE → COUNTDOWN → CAPTURE → (shot 2: COUNTDOWN → CAPTURE) →
 | --- | --- | --- |
 | `frame_color` | SELECT(선택 중) · COMPOSE · DONE | 현재 선택된 프레임 색상 |
 | `url` | DONE | 다운로드 URL (QR로 표시) |
-| `error` | ERROR | 오류 사유 (예: `"no photo node3"`, `"compose timeout"`) |
+| `error` | ERROR | 오류 사유: `"no photo node3"`, `"compose timeout"`, `"node3 offline"` (v1.3), Node 4가 보낸 사유 |
 | `count` | COUNTDOWN | 카운트다운 숫자 3·2·1, 0 = 시선 확인 대기 (v1.2, 숫자가 바뀔 때마다 발행) |
 | `gaze_warn` | COUNTDOWN | `true` = 렌즈를 보라는 경고 중 (v1.2) |
 
 - `session_id`가 `null`인 IDLE = WAKE_UP 후 시작 대기, `session_id`가 있는 IDLE = 세션 시작 후 V 사인 대기
 - 시작 버튼(Arduino `BTN:START`)은 제스처 대체 입력: 손바닥(시작) · V 사인(촬영) · 엄지(확정)와 같은 역할
-- 상태별 제한 시간: IDLE 60초 무입력 → SLEEP, 시선 미확보 5초 → 그대로 촬영, 촬영 후 사진 미수신 10초 → ERROR, 프레임 선택 20초 → 현재 선택으로 확정, 합성 30초 → ERROR, DONE 20초 · ERROR 5초 → IDLE
+- 상태별 제한 시간: IDLE 60초 무입력 → SLEEP, 시선 미확보 5초 → 그대로 촬영, 촬영 후 사진 미수신 10초 → 같은 컷 1회 재촬영 → 또 실패하면 ERROR, 프레임 선택 20초 → 현재 선택으로 확정, 합성 30초 또는 Node 4 ERROR → 2초 뒤 1회 재요청 → 또 실패하면 ERROR, DONE 20초 · ERROR 5초 → IDLE
+- 세션 중 카메라 노드(COUNTDOWN · CAPTURE) 또는 Node 4(COMPOSE)가 `offline`이 되면 제한 시간을 기다리지 않고 바로 ERROR (v1.3)
+- 재촬영 때는 같은 `shot` 번호로 `booth/cmd/capture`가 다시 온다. 카메라 노드는 같은 파일 이름으로 덮어쓰면 된다.
 
 ### 3.4 `booth/vision/gesture`
 
