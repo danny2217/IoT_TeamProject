@@ -25,7 +25,7 @@ from collections import deque
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-NODE = "node3"
+NODE = "sensor3"   # own status name: stopping the sensor must not mark camera node3 offline
 
 
 class ProximityDetector:

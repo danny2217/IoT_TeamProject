@@ -78,7 +78,16 @@ const ERRORS = {
   'no photo node3': '측면 카메라 사진을 받지 못했어요',
   'no photo node2,node3': '카메라 사진을 받지 못했어요',
   'compose timeout': '합성 서버가 응답하지 않아요',
+  'node2 offline': '정면 카메라(Node 2) 연결이 끊겼어요',
+  'node3 offline': '측면 카메라(Node 3) 연결이 끊겼어요',
+  'node4 offline': '합성 서버(Node 4) 연결이 끊겼어요',
 };
+function errorText(e) {
+  if (ERRORS[e]) return ERRORS[e];
+  if (/offline$/.test(e || '')) return '연결이 끊긴 노드가 있어요';
+  if (/^no photo/.test(e || '')) return '카메라 사진을 받지 못했어요';
+  return '문제가 생겼어요';
+}
 const stage = document.getElementById('stage');
 let lastKey = '';
 
@@ -130,7 +139,7 @@ function screen(s) {
               <p class="url">${esc(s.url)}</p>`;
     case 'ERROR':
       return `<p class="eyebrow">잠시만요</p>
-              <h1>${esc(ERRORS[s.error] || '문제가 생겼어요')}</h1>
+              <h1>${esc(errorText(s.error))}</h1>
               <p class="sub">잠시 후 처음 화면으로 돌아갑니다 (${esc(s.error)})</p>`;
     default:
       return `<h1>${esc(s.state)}</h1>`;

@@ -2,7 +2,7 @@
 """Node 1 session manager: MQTT + Arduino around the session state machine.
 
     MQTT in  : booth/sensor/proximity, booth/vision/{gesture,faces,gaze},
-               booth/capture/done, booth/compose/result
+               booth/capture/done, booth/compose/result, booth/status/+
     MQTT out : booth/session/state (retained), booth/cmd/capture, booth/compose/request
     Serial   : Arduino Uno (COUNT:3, SHUTTER, ... / BTN:START, READY)
 
@@ -14,6 +14,7 @@ Usage:
     python node1_main/session_manager.py --host localhost   # running on the RPi 400 itself
     python node1_main/session_manager.py --no-arduino       # print Arduino commands instead
     python node1_main/session_manager.py --cameras node2    # only one camera node connected
+    python node1_main/session_manager.py --no-node-check    # start sessions even if a node is offline
 """
 
 import argparse
@@ -102,6 +103,30 @@ TOPIC_TO_EVENT = {
 }
 
 
+def single_instance(name: str):
+    """Refuse to start a second copy on the same machine.
+
+    Two session managers share the MQTT client id node1-<hostname>, so the broker
+    keeps kicking one to let the other in ("MQTT disconnected ... reconnecting"
+    every second) and both would also drive the booth. Found in the 11/21 test.
+    """
+    import fcntl
+    path = os.path.join("/tmp", f"booth-{name}.lock")
+    handle = open(path, "a+")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.seek(0)
+        other = handle.read().strip() or "?"
+        sys.exit(f"{name} is already running (pid {other}). "
+                 f"Use that window, or stop it first: pkill -f {name}.py")
+    handle.seek(0)
+    handle.truncate()
+    handle.write(str(os.getpid()))
+    handle.flush()
+    return handle            # keep the file open: the lock lives as long as the process
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Smart Photo Booth Node 1 session manager")
     parser.add_argument("--host", default=None, help="MQTT broker (default pb-node1.local)")
@@ -110,11 +135,18 @@ def main() -> None:
     parser.add_argument("--cameras", default="node2,node3",
                         help="camera nodes that must report capture/done (comma separated)")
     parser.add_argument("--shots", type=int, default=2)
+    parser.add_argument("--compose-node", default="node4", help="node that answers compose requests")
+    parser.add_argument("--no-node-check", action="store_true",
+                        help="do not block sessions when a node reports offline")
     args = parser.parse_args()
+    _lock = single_instance("session_manager")  # noqa: F841 - held until exit
 
     events: queue.Queue = queue.Queue()
     cfg = Config(shots=args.shots,
-                 expected_cameras=tuple(c.strip() for c in args.cameras.split(",") if c.strip()))
+                 expected_cameras=tuple(c.strip() for c in args.cameras.split(",") if c.strip()),
+                 compose_node=args.compose_node, check_nodes=not args.no_node_check)
+    watched = set(cfg.expected_cameras) | {cfg.compose_node}
+    status_prefix = T.STATUS.format(node="")
     machine = SessionMachine(cfg)
 
     arduino = None
@@ -124,12 +156,18 @@ def main() -> None:
 
     def on_message(client, userdata, msg):
         data = parse_payload(msg.payload)
+        if data is not None and msg.topic.startswith(status_prefix):
+            node = msg.topic[len(status_prefix):]
+            if node in watched:
+                events.put(("event", {"type": "node_status", "node": node,
+                                      "online": data.get("state") == "online"}))
+            return
         if data is None or msg.topic not in TOPIC_TO_EVENT:
             log(f"!! ignored {msg.topic}: {msg.payload[:80]!r}")
             return
         events.put(("event", TOPIC_TO_EVENT[msg.topic](data)))
 
-    subscriptions = [(topic, 1) for topic in TOPIC_TO_EVENT]
+    subscriptions = [(topic, 1) for topic in TOPIC_TO_EVENT] + [(status_prefix + "+", 1)]
     client = connect(NODE, args.host, on_message=on_message, subscriptions=subscriptions)
     client.loop_start()
     log(f"session manager started (cameras: {', '.join(cfg.expected_cameras)})")
@@ -171,6 +209,10 @@ def main() -> None:
                     log(f"<- faces {item.get('face_count')}")
                 elif kind == "gaze":
                     log(f"<- gaze_ok {item.get('gaze_ok')}")
+                elif kind == "node_status":
+                    was_down = item["node"] in machine.offline
+                    if was_down == item["online"]:          # log only real changes
+                        log(f"<- {item['node']} {'online' if item['online'] else 'OFFLINE'}")
                 machine.handle(item)
             elif source == "arduino_line":
                 log(f"<- Arduino {item}")

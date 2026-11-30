@@ -22,6 +22,14 @@ Input events (dicts with a "type" key):
     {"type": "faces", "face_count": int}
     {"type": "capture_done", "session_id": str, "shot": int, "node": str, "face_count": int?}
     {"type": "compose_result", "session_id": str, "status": "OK" | "ERROR", "url": str?, "error": str?}
+    {"type": "node_status", "node": str, "online": bool}  booth/status/<node>
+
+Week 14 (node loss and retries):
+    - a session does not start while a needed node reported "offline"
+      (ERROR "node3 offline"); a node that never reported is assumed fine,
+    - a camera node going offline mid-session fails the session at once
+      instead of waiting for the 10 s capture timeout,
+    - a shot with a missing photo is retried once, a failed compose once.
 
 Keeping this logic free of I/O lets it be tested with a fake clock
 (tests/test_session_machine.py) and reused by the kiosk UI later.
@@ -59,6 +67,11 @@ class Config:
     done_hold_s: float = 20.0            # QR stays on screen
     error_hold_s: float = 5.0
     idle_timeout_s: float = 60.0         # nobody started a session -> back to SLEEP
+    compose_node: str = "node4"
+    check_nodes: bool = True             # block sessions while a needed node is offline
+    capture_retries: int = 1             # re-shoot a shot whose photo did not arrive
+    compose_retries: int = 1             # re-send compose after an error / timeout
+    compose_retry_delay_s: float = 2.0
 
 
 def make_session_id(now: float) -> str:
@@ -73,6 +86,7 @@ class SessionMachine:
         self.state = None
         self.last_screen_cmd = None      # re-sent to the Arduino after it reboots
         self.face_count = None
+        self.offline = set()             # nodes whose last status was "offline"
         self._reset_session()
         self._go_sleep()
 
@@ -118,6 +132,9 @@ class SessionMachine:
         self.shutter_sent = False
         self.received = set()
         self.next_shot_at = None
+        self.capture_retry_left = self.cfg.capture_retries
+        self.compose_retry_left = self.cfg.compose_retries
+        self.compose_retry_at = None
 
     def _set(self, state: str) -> None:
         self.state = state
@@ -151,6 +168,7 @@ class SessionMachine:
         self.gaze_ok = None              # no data yet = Node 2 not running = treat as OK
         self.gaze_warned = False
         self.next_shot_at = None
+        self.capture_retry_left = self.cfg.capture_retries
         self._set(COUNTDOWN)
         self._arduino(f"COUNT:{self.step}")
 
@@ -172,11 +190,24 @@ class SessionMachine:
 
     def _confirm_frame(self) -> None:
         self.frame_color = self.frame_color or DEFAULT_COLOR
-        self.deadline = self.clock() + self.cfg.compose_timeout_s
         self._set(COMPOSE)
+        self._send_compose()
+        self._arduino("PROCESSING")
+
+    def _send_compose(self) -> None:
+        self.compose_retry_at = None
+        self.deadline = self.clock() + self.cfg.compose_timeout_s
         self._out.append(("compose", {"session_id": self.session_id,
                                       "frame_color": self.frame_color}))
-        self._arduino("PROCESSING")
+
+    def _compose_failed(self, reason: str) -> None:
+        if self.compose_retry_left > 0 and self.cfg.compose_node not in self.offline:
+            self.compose_retry_left -= 1
+            self.compose_retry_at = self.clock() + self.cfg.compose_retry_delay_s
+            self.deadline = None
+            self._arduino("LCD:Almost there|Trying again", screen=False)
+        else:
+            self._fail(reason)
 
     def _done(self, url: str) -> None:
         self.url = url
@@ -189,6 +220,21 @@ class SessionMachine:
         self.deadline = self.clock() + self.cfg.error_hold_s
         self._set(ERROR)
         self._arduino("ERROR:" + reason[:16])
+
+    # -------------------------------------------------------------- node check
+    def _needed_nodes(self, state: str) -> tuple:
+        cams = tuple(self.cfg.expected_cameras)
+        if state in (COUNTDOWN, CAPTURE):
+            return cams
+        if state == COMPOSE:
+            return (self.cfg.compose_node,)
+        return cams + (self.cfg.compose_node,)      # before a session starts
+
+    def _offline_needed(self, state: str):
+        if not self.cfg.check_nodes:
+            return None
+        down = sorted(n for n in self._needed_nodes(state) if n in self.offline)
+        return ",".join(down) or None
 
     def _update_layout(self) -> None:
         if self.face_count:              # 0 or None: keep the previous layout
@@ -246,14 +292,36 @@ class SessionMachine:
                     self.handle({"type": "faces", "face_count": event["face_count"]})
 
         elif kind == "compose_result":
-            if self.state == COMPOSE and event.get("session_id") == self.session_id:
+            if (self.state == COMPOSE and event.get("session_id") == self.session_id
+                    and self.compose_retry_at is None):
                 if event.get("status") == "OK":
                     self._done(event.get("url"))
                 else:
-                    self._fail(event.get("error") or "compose failed")
+                    self._compose_failed(event.get("error") or "compose failed")
+
+        elif kind == "node_status":
+            node, online = event.get("node"), bool(event.get("online"))
+            if online:
+                self.offline.discard(node)
+                return
+            self.offline.add(node)
+            active = self.state in (COUNTDOWN, CAPTURE, COMPOSE) or (
+                self.state == IDLE and self.session_id)
+            if active and self.cfg.check_nodes:
+                state = COUNTDOWN if self.state == IDLE else self.state
+                if node in self._needed_nodes(state):
+                    self._fail(f"{node} offline")
 
     def _start_or_advance(self, confirm: bool) -> None:
         """Start button / palm: wake up, start a session or move to the next step."""
+        starting = self.state == SLEEP or (self.state == IDLE and self.session_id is None)
+        if starting:
+            down = self._offline_needed(IDLE)
+            if down:
+                if self.state == SLEEP:
+                    self._go_idle()
+                self._fail(f"{down} offline")    # shows which node, then back to IDLE
+                return
         if self.state == SLEEP:
             self._go_idle()
             self._start_session()
@@ -308,15 +376,23 @@ class SessionMachine:
                     self._start_select()
             elif now >= self.deadline:
                 missing = ",".join(sorted(set(self.cfg.expected_cameras) - self.received))
-                self._fail(f"no photo {missing}")
+                if self.capture_retry_left > 0 and not self._offline_needed(CAPTURE):
+                    self.capture_retry_left -= 1       # same shot again, both cameras
+                    self._arduino(f"LCD:Once more!|Shot {self.shot} again", screen=False)
+                    self._start_capture()
+                else:
+                    self._fail(f"no photo {missing}")
 
         elif self.state == SELECT:
             if now >= self.deadline:
                 self._confirm_frame()
 
         elif self.state == COMPOSE:
-            if now >= self.deadline:
-                self._fail("compose timeout")
+            if self.compose_retry_at is not None:
+                if now >= self.compose_retry_at:
+                    self._send_compose()
+            elif now >= self.deadline:
+                self._compose_failed("compose timeout")
 
         elif self.state in (DONE, ERROR):
             if now >= self.deadline:

@@ -1,0 +1,459 @@
+<title>포토부스 회로 배선표</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; each circuit = diagram, pin table, then checks. Wire colors double as the palette. */
+:root{
+  --bg:#f6f5f0; --panel:#ffffff; --fg:#1d2328; --muted:#5d6670; --line:#d9d6cc;
+  --v5:#d23a2f; --gnd:#1d2328; --sig:#2f6fb2; --sig2:#c98a12; --ok:#2f8a57; --warn:#b5461f;
+  --board:#efece2; --chip:#2b3138; --chipfg:#f6f5f0;
+  --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#15191d; --panel:#1d2227; --fg:#e8e6df; --muted:#9aa3ad; --line:#333a41;
+  --v5:#ef5b4f; --gnd:#d8d6cf; --sig:#6aa6e6; --sig2:#e3b04a; --ok:#5cc08a; --warn:#ec7a52;
+  --board:#22282e; --chip:#3a424b; --chipfg:#f2f0ea; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#15191d; --panel:#1d2227; --fg:#e8e6df; --muted:#9aa3ad; --line:#333a41;
+  --v5:#ef5b4f; --gnd:#d8d6cf; --sig:#6aa6e6; --sig2:#e3b04a; --ok:#5cc08a; --warn:#ec7a52;
+  --board:#22282e; --chip:#3a424b; --chipfg:#f2f0ea; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.65;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+main{max-width:920px;margin:0 auto;display:grid;gap:40px}
+h1{font-size:30px;line-height:1.25;margin:0;text-wrap:balance}
+h2{font-size:21px;margin:0;text-wrap:balance;display:flex;gap:10px;align-items:baseline}
+h2 .tag{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--muted)}
+h3{font-size:16px;margin:0}
+p{margin:0;max-width:68ch}
+.lede{color:var(--muted);max-width:68ch}
+section{display:grid;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.scroll{overflow-x:auto}
+svg{display:block;width:100%;height:auto;min-width:640px}
+svg text{font-family:var(--sans);fill:var(--fg)}
+svg .mono{font-family:var(--mono)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.04em}
+td code,p code,li code{font-family:var(--mono);font-size:13px}
+.pin{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.grid2>*{min-width:0}
+ol,ul{margin:0;padding-left:1.3em;display:grid;gap:6px}
+.note{border-left:3px solid var(--warn);padding:10px 14px;background:var(--panel);border-radius:0 8px 8px 0}
+.note strong{color:var(--warn)}
+pre{margin:0;font-family:var(--mono);font-size:13px;background:var(--board);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.bands{font-family:var(--mono);font-size:13px}
+</style>
+
+<main>
+<header style="display:grid;gap:10px">
+  <p class="mono" style="font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--muted)">2조 · 다각도 스마트 포토부스 · Node 1 하드웨어</p>
+  <h1>포토부스 회로 배선표</h1>
+  <p class="lede">아두이노 Uno(부스 표시부)와 HC-SR04 초음파 센서(Node 3)를 빵판과 저항으로 연결하는 방법입니다. 핀 번호는 저장소 코드 <code>arduino/booth_hw/booth_hw.ino</code>, <code>node3_sensor/proximity.py</code>와 같습니다. 코드를 바꾸지 않고 그대로 꽂으면 됩니다.</p>
+  <div class="legend">
+    <span><span class="sw" style="background:var(--v5)"></span>5V (빨강 점퍼선)</span>
+    <span><span class="sw" style="background:var(--gnd)"></span>GND (검정 점퍼선)</span>
+    <span><span class="sw" style="background:var(--sig)"></span>신호선</span>
+    <span><span class="sw" style="background:var(--sig2)"></span>I²C · 매트릭스 신호</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="tag">0</span>준비물</h2>
+  <div class="panel scroll">
+  <table>
+    <tr><th>부품</th><th>수량</th><th>쓰는 곳</th></tr>
+    <tr><td>Arduino Uno + USB 케이블</td><td>1</td><td>Node 1 (RPi 400) USB에 연결</td></tr>
+    <tr><td>빵판 (브레드보드)</td><td>1~2</td><td>아두이노용 1, 초음파 분압용 작은 것 1</td></tr>
+    <tr><td>저항 220Ω <span class="bands">(빨-빨-갈)</span></td><td>4</td><td>LED 빨강·노랑·초록·흰색</td></tr>
+    <tr><td>저항 1kΩ <span class="bands">(갈-검-빨)</span></td><td>1 (+1 예비)</td><td>초음파 ECHO 분압</td></tr>
+    <tr><td>저항 2kΩ <span class="bands">(빨-검-빨)</span></td><td>1</td><td>초음파 ECHO 분압 (없으면 1kΩ 2개 직렬)</td></tr>
+    <tr><td>LED 빨강·노랑·초록·흰색</td><td>각 1</td><td>카운트다운 3·2·1, 플래시</td></tr>
+    <tr><td>택트 스위치 (버튼)</td><td>1</td><td>시작 버튼 (제스처 대신)</td></tr>
+    <tr><td>패시브 부저</td><td>1</td><td>카운트다운 소리, 셔터음</td></tr>
+    <tr><td>MAX7219 8×8 도트 매트릭스 모듈</td><td>1</td><td>숫자·아이콘</td></tr>
+    <tr><td>16×2 LCD + I²C 모듈 (PCF8574)</td><td>1</td><td>안내 문구</td></tr>
+    <tr><td>HC-SR04 초음파 센서</td><td>1</td><td>Node 3 (RPi 3B LCD)</td></tr>
+    <tr><td>점퍼선 암-수</td><td>19 + 초음파 4</td><td>수-수 없어도 됨 (1번 조립 순서)</td></tr>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2><span class="tag">1</span>조립 순서: 암-수 점퍼선 19개</h2>
+  <p>규칙은 하나입니다. 선의 <b>핀(수) 끝은 구멍에 꽂고</b> (아두이노 헤더, 빵판), <b>구멍(암) 끝은 튀어나온 핀이나 부품 다리에 씌웁니다</b> (ICSP 핀, 모듈 핀, 저항·버튼·부저 다리). 빵판에 꽂는 부품은 LED와 저항뿐입니다.</p>
+
+  <div style="display:grid;gap:16px">
+    <div class="panel" style="display:grid;gap:10px">
+      <h3>① 전원: 선 2개</h3>
+      <div class="scroll"><svg viewBox="0 0 520 210" style="min-width:420px" role="img" aria-label="아두이노 ICSP 2번 핀에서 빵판 + 레일로 빨간 선, 6번 핀에서 − 레일로 검은 선">
+        <rect x="30" y="30" width="130" height="150" rx="8" fill="#1f6f8b"/>
+        <text x="95" y="198" text-anchor="middle" font-size="12">아두이노 오른쪽 끝 ICSP</text>
+        <g font-size="11" class="mono" text-anchor="middle">
+          <circle cx="44" cy="56" r="3" fill="#fff"/>
+          <rect x="62" y="52" width="12" height="12" fill="#ddd"/><text x="68" y="48" style="fill:#fff">1</text>
+          <rect x="112" y="52" width="12" height="12" fill="var(--v5)"/><text x="118" y="48" style="fill:#fff">2</text>
+          <rect x="62" y="98" width="12" height="12" fill="#ddd"/><text x="68" y="94" style="fill:#fff">3</text>
+          <rect x="112" y="98" width="12" height="12" fill="#ddd"/><text x="118" y="94" style="fill:#fff">4</text>
+          <rect x="62" y="144" width="12" height="12" fill="#ddd"/><text x="68" y="140" style="fill:#fff">5</text>
+          <rect x="112" y="144" width="12" height="12" fill="#222" stroke="#fff"/><text x="118" y="140" style="fill:#fff">6</text>
+        </g>
+        <rect x="300" y="40" width="200" height="110" rx="6" fill="var(--board)" stroke="var(--line)"/>
+        <line x1="310" y1="62" x2="490" y2="62" stroke="var(--v5)" stroke-width="2"/>
+        <line x1="310" y1="128" x2="490" y2="128" stroke="var(--sig)" stroke-width="2"/>
+        <text x="496" y="58" text-anchor="end" font-size="12" font-weight="700" style="fill:var(--v5)">+ 레일</text>
+        <text x="496" y="146" text-anchor="end" font-size="12" font-weight="700" style="fill:var(--sig)">− 레일</text>
+        <g fill="var(--line)"><rect x="330" y="76" width="6" height="6"/><rect x="350" y="76" width="6" height="6"/><rect x="370" y="76" width="6" height="6"/><rect x="390" y="76" width="6" height="6"/><rect x="410" y="76" width="6" height="6"/><rect x="330" y="106" width="6" height="6"/><rect x="350" y="106" width="6" height="6"/><rect x="370" y="106" width="6" height="6"/><rect x="390" y="106" width="6" height="6"/><rect x="410" y="106" width="6" height="6"/></g>
+        <rect x="110" y="46" width="16" height="24" rx="3" fill="#222" stroke="var(--v5)" stroke-width="2"/>
+        <path d="M126,58 C200,58 260,79 333,79" fill="none" stroke="var(--v5)" stroke-width="4"/>
+        <circle cx="333" cy="79" r="5" fill="#c9a227"/>
+        <rect x="110" y="138" width="16" height="24" rx="3" fill="#222" stroke="var(--fg)" stroke-width="2"/>
+        <path d="M126,150 C200,150 260,109 333,109" fill="none" stroke="var(--gnd)" stroke-width="4"/>
+        <circle cx="333" cy="109" r="5" fill="#c9a227"/>
+        <text x="200" y="52" font-size="12" style="fill:var(--v5)">선 1 · 5V</text>
+        <text x="200" y="172" font-size="12">선 2 · GND</text>
+      </svg></div>
+      <p style="font-size:14px">ICSP는 보드 오른쪽 끝, 칩 옆에 튀어나온 6개 핀입니다. 작은 점(또는 “1”) 옆이 1번이고, 그 옆 칸이 <b>2번 = 5V</b>, 대각선 맞은편 끝이 <b>6번 = GND</b>입니다. 구멍 끝을 ICSP에, 핀 끝을 빵판 레일에 꽂습니다.</p>
+    </div>
+
+    <div class="panel" style="display:grid;gap:10px">
+      <h3>② LED 하나: 선 1개 (4번 반복)</h3>
+      <div class="scroll"><svg viewBox="0 0 520 250" style="min-width:420px" role="img" aria-label="아두이노 D5에서 나온 선의 구멍 끝에 저항 다리를 끼우고, 저항 반대 다리는 빵판 3e, LED 긴 다리는 3a, 짧은 다리는 − 레일">
+        <rect x="230" y="20" width="270" height="170" rx="6" fill="var(--board)" stroke="var(--line)"/>
+        <line x1="240" y1="44" x2="490" y2="44" stroke="var(--sig)" stroke-width="2"/>
+        <text x="494" y="38" text-anchor="end" font-size="11" font-weight="700" style="fill:var(--sig)">− 레일</text>
+        <g fill="var(--line)">
+          <rect x="267" y="52" width="6" height="6"/><rect x="297" y="52" width="6" height="6"/><rect x="327" y="52" width="6" height="6"/><rect x="357" y="52" width="6" height="6"/>
+          <rect x="267" y="87" width="6" height="6"/><rect x="297" y="87" width="6" height="6"/><rect x="327" y="87" width="6" height="6"/>
+          <rect x="267" y="107" width="6" height="6"/><rect x="297" y="107" width="6" height="6"/><rect x="327" y="107" width="6" height="6"/>
+          <rect x="267" y="127" width="6" height="6"/><rect x="297" y="127" width="6" height="6"/><rect x="327" y="127" width="6" height="6"/>
+          <rect x="267" y="147" width="6" height="6"/><rect x="297" y="147" width="6" height="6"/><rect x="327" y="147" width="6" height="6"/>
+          <rect x="267" y="167" width="6" height="6"/><rect x="297" y="167" width="6" height="6"/><rect x="327" y="167" width="6" height="6"/>
+        </g>
+        <g font-size="10" style="fill:var(--muted)"><text x="250" y="94">a</text><text x="250" y="114">b</text><text x="250" y="134">c</text><text x="250" y="154">d</text><text x="250" y="174">e</text><text x="266" y="80">3</text><text x="296" y="80">4</text></g>
+        <rect x="262" y="82" width="16" height="96" rx="6" fill="none" stroke="var(--ok)" stroke-dasharray="3 2" stroke-width="1.5"/>
+        <text x="350" y="134" font-size="11" style="fill:var(--ok)">3번 세로 줄은 한 덩어리</text>
+        <!-- LED -->
+        <line x1="270" y1="90" x2="280" y2="70" stroke="#888" stroke-width="2"/>
+        <line x1="300" y1="55" x2="290" y2="70" stroke="#888" stroke-width="2"/>
+        <circle cx="285" cy="66" r="9" fill="#e0453a" stroke="#333"/>
+        <text x="380" y="70" font-size="11">LED 긴 다리 → 3a</text>
+        <text x="380" y="86" font-size="11">짧은 다리 → − 레일</text>
+        <!-- resistor -->
+        <line x1="270" y1="170" x2="270" y2="232" stroke="#888" stroke-width="2"/>
+        <rect x="263" y="186" width="14" height="30" rx="5" fill="#d8c39a" stroke="#8a7550"/>
+        <rect x="263" y="191" width="14" height="3" fill="#c33"/><rect x="263" y="198" width="14" height="3" fill="#c33"/><rect x="263" y="205" width="14" height="3" fill="#7a4a1d"/>
+        <text x="290" y="206" font-size="11">220Ω: 한쪽 다리 → 3e</text>
+        <rect x="262" y="226" width="16" height="22" rx="3" fill="#222" stroke="var(--sig)" stroke-width="2"/>
+        <path d="M262,240 C180,240 120,120 70,120" fill="none" stroke="var(--sig)" stroke-width="4"/>
+        <rect x="20" y="96" width="50" height="48" rx="6" fill="#1f6f8b"/>
+        <text x="45" y="125" text-anchor="middle" font-size="13" font-weight="700" style="fill:#fff">D5</text>
+        <circle cx="70" cy="120" r="5" fill="#c9a227"/>
+        <text x="110" y="232" font-size="11" style="fill:var(--sig)">선의 구멍 끝에 저항 다리를 끼움</text>
+      </svg></div>
+      <p style="font-size:14px">노랑은 D6 → 7번 줄, 초록은 D7 → 11번 줄, 흰색은 D8 → 15번 줄에 똑같이 꽂습니다. 줄 번호는 아무거나 괜찮고, LED끼리 줄만 겹치지 않으면 됩니다.</p>
+    </div>
+  </div>
+
+  <div class="panel scroll">
+  <table>
+    <tr><th>선</th><th>핀(수) 끝 → 구멍에 꽂기</th><th>구멍(암) 끝 → 핀·다리에 씌우기</th></tr>
+    <tr><td class="pin">1</td><td>빵판 + 레일</td><td>ICSP 2번 (5V)</td></tr>
+    <tr><td class="pin">2</td><td>빵판 − 레일</td><td>ICSP 6번 (GND)</td></tr>
+    <tr><td class="pin">3~6</td><td>아두이노 D5 · D6 · D7 · D8</td><td>각 LED의 220Ω 저항 다리 (위 ②)</td></tr>
+    <tr><td class="pin">7</td><td>아두이노 D2</td><td>버튼 다리 하나</td></tr>
+    <tr><td class="pin">8</td><td>아두이노 GND (D13 옆)</td><td>버튼의 <b>대각선 반대쪽</b> 다리</td></tr>
+    <tr><td class="pin">9</td><td>아두이노 D9</td><td>부저 + 다리</td></tr>
+    <tr><td class="pin">10</td><td>빵판 − 레일</td><td>부저 − 다리</td></tr>
+    <tr><td class="pin">11 · 12</td><td>빵판 − 레일 · + 레일</td><td>LCD 모듈 GND · VCC</td></tr>
+    <tr><td class="pin">13 · 14</td><td>아두이노 A4 · A5</td><td>LCD 모듈 SDA · SCL</td></tr>
+    <tr><td class="pin">15 · 16</td><td>빵판 + 레일 · − 레일</td><td>매트릭스 모듈 VCC · GND</td></tr>
+    <tr><td class="pin">17 · 18 · 19</td><td>아두이노 D11 · D10 · D13</td><td>매트릭스 모듈 DIN · CS · CLK</td></tr>
+  </table>
+  </div>
+  <p style="font-size:14px;color:var(--muted)">버튼과 부저는 빵판에 꽂지 않고 선 두 개에 매달린 상태로 둡니다. 다음 그림 A는 같은 연결을 회로도로 그린 참고용입니다.</p>
+</section>
+
+<section>
+  <h2><span class="tag">A</span>아두이노 회로도 (참고)</h2>
+  <p>아두이노 <span class="pin">5V</span>를 빵판 <b>+ 레일</b>에, <span class="pin">GND</span>를 <b>− 레일</b>에 먼저 꽂습니다. 나머지 부품은 모두 이 두 레일에서 전원을 받습니다.</p>
+  <div class="panel scroll">
+  <svg viewBox="0 0 900 620" role="img" aria-label="아두이노 Uno 배선도: 핀마다 저항, LED, 버튼, 부저, 매트릭스, LCD가 연결되고 끝은 GND 레일로 모임">
+    <!-- rails -->
+    <rect x="818" y="22" width="24" height="580" rx="4" fill="var(--board)" stroke="var(--v5)" stroke-width="2"/>
+    <rect x="848" y="22" width="24" height="580" rx="4" fill="var(--board)" stroke="var(--sig)" stroke-width="2"/>
+    <text x="830" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="var(--v5)" style="fill:var(--v5)">+</text>
+    <text x="860" y="16" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--sig)">−</text>
+    <!-- uno -->
+    <rect x="20" y="22" width="160" height="580" rx="10" fill="var(--chip)"/>
+    <text x="40" y="52" font-size="15" font-weight="700" style="fill:var(--chipfg)">Arduino</text>
+    <text x="40" y="72" font-size="15" font-weight="700" style="fill:var(--chipfg)">Uno</text>
+    <g class="mono" font-size="13" text-anchor="end" style="fill:var(--chipfg)">
+      <text x="170" y="114" style="fill:var(--chipfg)">5V</text>
+      <text x="170" y="144" style="fill:var(--chipfg)">GND</text>
+      <text x="170" y="184" style="fill:var(--chipfg)">D2</text>
+      <text x="170" y="234" style="fill:var(--chipfg)">D5</text>
+      <text x="170" y="279" style="fill:var(--chipfg)">D6</text>
+      <text x="170" y="324" style="fill:var(--chipfg)">D7</text>
+      <text x="170" y="369" style="fill:var(--chipfg)">D8</text>
+      <text x="170" y="414" style="fill:var(--chipfg)">D9</text>
+      <text x="170" y="459" style="fill:var(--chipfg)">D10</text>
+      <text x="170" y="484" style="fill:var(--chipfg)">D11</text>
+      <text x="170" y="509" style="fill:var(--chipfg)">D13</text>
+      <text x="170" y="554" style="fill:var(--chipfg)">A4</text>
+      <text x="170" y="579" style="fill:var(--chipfg)">A5</text>
+    </g>
+    <text x="40" y="590" font-size="11" style="fill:var(--chipfg);opacity:.75">USB → RPi 400</text>
+    <!-- power -->
+    <polyline points="180,110 830,110" fill="none" stroke="var(--v5)" stroke-width="3"/>
+    <circle cx="830" cy="110" r="5" fill="var(--v5)"/>
+    <polyline points="180,140 860,140" fill="none" stroke="var(--gnd)" stroke-width="3"/>
+    <circle cx="860" cy="140" r="5" fill="var(--gnd)"/>
+    <text x="300" y="103" font-size="12" style="fill:var(--v5)">5V → + 레일</text>
+    <text x="300" y="133" font-size="12" style="fill:var(--muted)">GND → − 레일</text>
+    <!-- button D2 -->
+    <polyline points="180,180 420,180" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+    <circle cx="420" cy="180" r="4" fill="var(--fg)"/><circle cx="470" cy="180" r="4" fill="var(--fg)"/>
+    <line x1="418" y1="166" x2="472" y2="166" stroke="var(--fg)" stroke-width="2.5"/>
+    <line x1="445" y1="166" x2="445" y2="156" stroke="var(--fg)" stroke-width="2.5"/>
+    <polyline points="470,180 860,180" fill="none" stroke="var(--gnd)" stroke-width="2"/>
+    <circle cx="860" cy="180" r="4.5" fill="var(--gnd)"/>
+    <text x="500" y="173" font-size="12.5">버튼: 한쪽 D2, 다른 쪽 GND · 저항 없음 (내부 풀업)</text>
+    <!-- LEDs -->
+    <g>
+      <!-- template rows: y, label, color -->
+      <polyline points="180,230 340,230" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polyline points="340,230 350,220 362,240 374,220 386,240 398,220 410,240 420,230" fill="none" stroke="var(--fg)" stroke-width="2"/>
+      <text x="380" y="214" text-anchor="middle" font-size="12" class="mono">220Ω</text>
+      <polyline points="420,230 470,230" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polygon points="470,218 470,242 494,230" fill="#e0453a" stroke="var(--fg)" stroke-width="1.5"/>
+      <line x1="494" y1="218" x2="494" y2="242" stroke="var(--fg)" stroke-width="2"/>
+      <polyline points="494,230 860,230" fill="none" stroke="var(--gnd)" stroke-width="2"/>
+      <circle cx="860" cy="230" r="4.5" fill="var(--gnd)"/>
+      <text x="510" y="223" font-size="12.5">LED 빨강 · 카운트 3, 시선 경고 깜빡임</text>
+
+      <polyline points="180,275 340,275" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polyline points="340,275 350,265 362,285 374,265 386,285 398,265 410,285 420,275" fill="none" stroke="var(--fg)" stroke-width="2"/>
+      <text x="380" y="259" text-anchor="middle" font-size="12" class="mono">220Ω</text>
+      <polyline points="420,275 470,275" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polygon points="470,263 470,287 494,275" fill="#f0c419" stroke="var(--fg)" stroke-width="1.5"/>
+      <line x1="494" y1="263" x2="494" y2="287" stroke="var(--fg)" stroke-width="2"/>
+      <polyline points="494,275 860,275" fill="none" stroke="var(--gnd)" stroke-width="2"/>
+      <circle cx="860" cy="275" r="4.5" fill="var(--gnd)"/>
+      <text x="510" y="268" font-size="12.5">LED 노랑 · 카운트 2</text>
+
+      <polyline points="180,320 340,320" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polyline points="340,320 350,310 362,330 374,310 386,330 398,310 410,330 420,320" fill="none" stroke="var(--fg)" stroke-width="2"/>
+      <text x="380" y="304" text-anchor="middle" font-size="12" class="mono">220Ω</text>
+      <polyline points="420,320 470,320" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polygon points="470,308 470,332 494,320" fill="#3cae5c" stroke="var(--fg)" stroke-width="1.5"/>
+      <line x1="494" y1="308" x2="494" y2="332" stroke="var(--fg)" stroke-width="2"/>
+      <polyline points="494,320 860,320" fill="none" stroke="var(--gnd)" stroke-width="2"/>
+      <circle cx="860" cy="320" r="4.5" fill="var(--gnd)"/>
+      <text x="510" y="313" font-size="12.5">LED 초록 · 카운트 1, 대기</text>
+
+      <polyline points="180,365 340,365" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polyline points="340,365 350,355 362,375 374,355 386,375 398,355 410,375 420,365" fill="none" stroke="var(--fg)" stroke-width="2"/>
+      <text x="380" y="349" text-anchor="middle" font-size="12" class="mono">220Ω</text>
+      <polyline points="420,365 470,365" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+      <polygon points="470,353 470,377 494,365" fill="#f4f4f0" stroke="var(--fg)" stroke-width="1.5"/>
+      <line x1="494" y1="353" x2="494" y2="377" stroke="var(--fg)" stroke-width="2"/>
+      <polyline points="494,365 860,365" fill="none" stroke="var(--gnd)" stroke-width="2"/>
+      <circle cx="860" cy="365" r="4.5" fill="var(--gnd)"/>
+      <text x="510" y="358" font-size="12.5">LED 흰색 · 셔터 플래시</text>
+    </g>
+    <text x="456" y="398" font-size="11" text-anchor="middle" style="fill:var(--muted)">▶ 긴 다리(+)가 저항 쪽, 짧은 다리(−)가 GND 쪽</text>
+    <!-- buzzer D9 -->
+    <polyline points="180,410 300,410 300,420 470,420" fill="none" stroke="var(--sig)" stroke-width="2.5"/>
+    <circle cx="488" cy="420" r="16" fill="var(--panel)" stroke="var(--fg)" stroke-width="2"/>
+    <text x="488" y="425" text-anchor="middle" font-size="13" font-weight="700">♪</text>
+    <text x="462" y="412" font-size="11" class="mono">+</text>
+    <polyline points="504,420 860,420" fill="none" stroke="var(--gnd)" stroke-width="2"/>
+    <circle cx="860" cy="420" r="4.5" fill="var(--gnd)"/>
+    <text x="520" y="413" font-size="12.5">패시브 부저 · + 쪽 D9, − 쪽 GND</text>
+    <!-- MAX7219 -->
+    <rect x="560" y="440" width="200" height="80" rx="6" fill="var(--chip)"/>
+    <text x="660" y="470" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--chipfg)">MAX7219 8×8</text>
+    <text x="660" y="490" text-anchor="middle" font-size="11" style="fill:var(--chipfg);opacity:.8">모듈 입력 쪽 핀</text>
+    <polyline points="180,455 560,455" fill="none" stroke="var(--sig2)" stroke-width="2.5"/>
+    <polyline points="180,480 560,480" fill="none" stroke="var(--sig2)" stroke-width="2.5"/>
+    <polyline points="180,505 560,505" fill="none" stroke="var(--sig2)" stroke-width="2.5"/>
+    <text x="540" y="451" font-size="11.5" text-anchor="end" class="mono">CS</text>
+    <text x="540" y="476" font-size="11.5" text-anchor="end" class="mono">DIN</text>
+    <text x="540" y="501" font-size="11.5" text-anchor="end" class="mono">CLK</text>
+    <polyline points="760,458 830,458" fill="none" stroke="var(--v5)" stroke-width="2.5"/><circle cx="830" cy="458" r="4.5" fill="var(--v5)"/>
+    <polyline points="760,500 860,500" fill="none" stroke="var(--gnd)" stroke-width="2"/><circle cx="860" cy="500" r="4.5" fill="var(--gnd)"/>
+    <text x="766" y="452" font-size="11" class="mono">VCC</text>
+    <text x="766" y="494" font-size="11" class="mono">GND</text>
+    <!-- LCD -->
+    <rect x="560" y="532" width="200" height="62" rx="6" fill="var(--chip)"/>
+    <text x="660" y="558" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--chipfg)">LCD 16×2 I²C</text>
+    <text x="660" y="578" text-anchor="middle" font-size="11" style="fill:var(--chipfg);opacity:.8">주소 0x27 (안 되면 0x3F)</text>
+    <polyline points="180,550 560,550" fill="none" stroke="var(--sig2)" stroke-width="2.5"/>
+    <polyline points="180,575 560,575" fill="none" stroke="var(--sig2)" stroke-width="2.5"/>
+    <text x="540" y="546" font-size="11.5" text-anchor="end" class="mono">SDA</text>
+    <text x="540" y="571" font-size="11.5" text-anchor="end" class="mono">SCL</text>
+    <polyline points="760,545 830,545" fill="none" stroke="var(--v5)" stroke-width="2.5"/><circle cx="830" cy="545" r="4.5" fill="var(--v5)"/>
+    <polyline points="760,582 860,582" fill="none" stroke="var(--gnd)" stroke-width="2"/><circle cx="860" cy="582" r="4.5" fill="var(--gnd)"/>
+    <text x="766" y="539" font-size="11" class="mono">VCC</text>
+    <text x="766" y="576" font-size="11" class="mono">GND</text>
+  </svg>
+  </div>
+
+  <div class="panel scroll">
+  <table>
+    <tr><th>아두이노 핀</th><th>부품</th><th>연결 순서</th><th>저항</th></tr>
+    <tr><td class="pin">5V</td><td>빵판 + 레일</td><td>5V → + 레일 (빨강 선)</td><td>—</td></tr>
+    <tr><td class="pin">GND</td><td>빵판 − 레일</td><td>GND → − 레일 (검정 선)</td><td>—</td></tr>
+    <tr><td class="pin">D2</td><td>시작 버튼</td><td>D2 → 버튼 → − 레일</td><td>없음 (INPUT_PULLUP)</td></tr>
+    <tr><td class="pin">D5</td><td>LED 빨강</td><td>D5 → 220Ω → LED 긴 다리, 짧은 다리 → − 레일</td><td>220Ω</td></tr>
+    <tr><td class="pin">D6</td><td>LED 노랑</td><td>D6 → 220Ω → LED → − 레일</td><td>220Ω</td></tr>
+    <tr><td class="pin">D7</td><td>LED 초록</td><td>D7 → 220Ω → LED → − 레일</td><td>220Ω</td></tr>
+    <tr><td class="pin">D8</td><td>LED 흰색 (플래시)</td><td>D8 → 220Ω → LED → − 레일</td><td>100~220Ω</td></tr>
+    <tr><td class="pin">D9</td><td>패시브 부저</td><td>D9 → 부저 + , 부저 − → − 레일</td><td>없음</td></tr>
+    <tr><td class="pin">D10 · D11 · D13</td><td>MAX7219 CS · DIN · CLK</td><td>모듈 VCC → + 레일, GND → − 레일</td><td>없음</td></tr>
+    <tr><td class="pin">A4 · A5</td><td>LCD I²C SDA · SCL</td><td>모듈 VCC → + 레일, GND → − 레일</td><td>없음</td></tr>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2><span class="tag">B</span>HC-SR04 초음파 센서 → Node 3</h2>
+  <p>초음파 센서는 아두이노가 아니라 <b>Node 3 (RPi 3B LCD)의 GPIO</b>에 연결합니다. 센서의 ECHO는 5V를 내보내는데 라즈베리파이 GPIO는 3.3V까지만 견딥니다. 그래서 ECHO에는 저항 두 개로 <b>분압</b>을 꼭 만들어야 합니다. 라즈베리파이 내부 풀업·풀다운 저항으로는 전압이 낮아지지 않으니 대신 쓸 수 없습니다.</p>
+  <div class="panel scroll">
+  <svg viewBox="0 0 900 420" role="img" aria-label="HC-SR04 배선도: VCC는 2번 핀, GND는 6번 핀, TRIG는 16번 핀, ECHO는 1킬로옴을 거쳐 18번 핀, 18번 핀 쪽 노드에서 2킬로옴을 거쳐 GND">
+    <!-- header -->
+    <rect x="30" y="20" width="96" height="320" rx="8" fill="var(--chip)"/>
+    <text x="78" y="360" text-anchor="middle" font-size="12" style="fill:var(--muted)">RPi 40핀 (1~20번)</text>
+    <g font-size="10" class="mono" text-anchor="middle">
+      <!-- odd column x=58, even x=98, rows y=50+30k -->
+      <circle cx="58" cy="50" r="11" fill="var(--panel)"/><text x="58" y="54">1</text>
+      <circle cx="98" cy="50" r="11" fill="var(--v5)"/><text x="98" y="54" style="fill:#fff">2</text>
+      <circle cx="58" cy="80" r="11" fill="var(--panel)"/><text x="58" y="84">3</text>
+      <circle cx="98" cy="80" r="11" fill="var(--panel)"/><text x="98" y="84">4</text>
+      <circle cx="58" cy="110" r="11" fill="var(--panel)"/><text x="58" y="114">5</text>
+      <circle cx="98" cy="110" r="11" fill="var(--gnd)"/><text x="98" y="114" style="fill:var(--bg)">6</text>
+      <circle cx="58" cy="140" r="11" fill="var(--panel)"/><text x="58" y="144">7</text>
+      <circle cx="98" cy="140" r="11" fill="var(--panel)"/><text x="98" y="144">8</text>
+      <circle cx="58" cy="170" r="11" fill="var(--panel)"/><text x="58" y="174">9</text>
+      <circle cx="98" cy="170" r="11" fill="var(--panel)"/><text x="98" y="174">10</text>
+      <circle cx="58" cy="200" r="11" fill="var(--panel)"/><text x="58" y="204">11</text>
+      <circle cx="98" cy="200" r="11" fill="var(--panel)"/><text x="98" y="204">12</text>
+      <circle cx="58" cy="230" r="11" fill="var(--panel)"/><text x="58" y="234">13</text>
+      <circle cx="98" cy="230" r="11" fill="var(--panel)"/><text x="98" y="234">14</text>
+      <circle cx="58" cy="260" r="11" fill="var(--panel)"/><text x="58" y="264">15</text>
+      <circle cx="98" cy="260" r="11" fill="var(--sig)"/><text x="98" y="264" style="fill:#fff">16</text>
+      <circle cx="58" cy="290" r="11" fill="var(--panel)"/><text x="58" y="294">17</text>
+      <circle cx="98" cy="290" r="11" fill="var(--sig2)"/><text x="98" y="294" style="fill:#fff">18</text>
+      <circle cx="58" cy="320" r="11" fill="var(--panel)"/><text x="58" y="324">19</text>
+      <circle cx="98" cy="320" r="11" fill="var(--panel)"/><text x="98" y="324">20</text>
+    </g>
+    <text x="78" y="14" text-anchor="middle" font-size="11" style="fill:var(--muted)">SD카드 쪽이 1·2번</text>
+    <!-- sensor -->
+    <rect x="720" y="130" width="150" height="200" rx="8" fill="#2f6fb2"/>
+    <circle cx="795" cy="185" r="30" fill="#c9d2da" stroke="#15212c" stroke-width="3"/>
+    <circle cx="795" cy="275" r="30" fill="#c9d2da" stroke="#15212c" stroke-width="3"/>
+    <text x="795" y="350" text-anchor="middle" font-size="13" font-weight="700">HC-SR04</text>
+    <g class="mono" font-size="11">
+      <text x="726" y="164" style="fill:#fff">VCC</text>
+      <text x="726" y="214" style="fill:#fff">TRIG</text>
+      <text x="726" y="264" style="fill:#fff">ECHO</text>
+      <text x="726" y="314" style="fill:#fff">GND</text>
+    </g>
+    <!-- 5V -->
+    <polyline points="109,50 660,50 660,160 720,160" fill="none" stroke="var(--v5)" stroke-width="3"/>
+    <text x="200" y="43" font-size="12.5" style="fill:var(--v5)">2번 (5V) → VCC</text>
+    <!-- GND -->
+    <polyline points="109,110 150,110 150,390 690,390 690,310 720,310" fill="none" stroke="var(--gnd)" stroke-width="3"/>
+    <text x="200" y="104" font-size="12.5">6번 (GND) → 빵판 − 레일 → 센서 GND</text>
+    <text x="300" y="408" font-size="11" style="fill:var(--muted)">− 레일 (교차하는 선끼리는 연결 아님)</text>
+    <!-- TRIG -->
+    <polyline points="109,260 250,260 250,210 720,210" fill="none" stroke="var(--sig)" stroke-width="3"/>
+    <text x="270" y="203" font-size="12.5" style="fill:var(--sig)">16번 (GPIO23) → TRIG · 저항 없이 바로</text>
+    <!-- ECHO + divider -->
+    <polyline points="720,260 590,260" fill="none" stroke="var(--sig2)" stroke-width="3"/>
+    <polyline points="590,260 580,250 568,270 556,250 544,270 532,250 520,270 510,260" fill="none" stroke="var(--fg)" stroke-width="2"/>
+    <text x="550" y="242" text-anchor="middle" font-size="12" class="mono">R1 1kΩ</text>
+    <polyline points="510,260 440,260 440,290" fill="none" stroke="var(--sig2)" stroke-width="3"/>
+    <circle cx="440" cy="290" r="6" fill="var(--sig2)"/>
+    <polyline points="440,290 109,290" fill="none" stroke="var(--sig2)" stroke-width="3"/>
+    <text x="230" y="284" font-size="12.5" style="fill:var(--sig2)">18번 (GPIO24) ← 약 3.3V</text>
+    <polyline points="440,290 440,310" fill="none" stroke="var(--fg)" stroke-width="2"/>
+    <polyline points="440,310 430,318 450,326 430,334 450,342 430,350 450,358 440,366" fill="none" stroke="var(--fg)" stroke-width="2"/>
+    <polyline points="440,366 440,390" fill="none" stroke="var(--gnd)" stroke-width="2"/>
+    <circle cx="440" cy="390" r="5" fill="var(--gnd)"/>
+    <text x="458" y="342" font-size="12" class="mono">R2 2kΩ</text>
+    <text x="600" y="282" font-size="12" style="fill:var(--sig2)">ECHO (5V)</text>
+    <text x="458" y="312" font-size="11" style="fill:var(--muted)">분압점</text>
+  </svg>
+  </div>
+
+  <div class="grid2">
+    <div class="panel scroll">
+    <table>
+      <tr><th>센서 핀</th><th>RPi 물리 핀 (BCM)</th><th>저항</th></tr>
+      <tr><td class="pin">VCC</td><td class="pin">2번 (5V)</td><td>—</td></tr>
+      <tr><td class="pin">GND</td><td class="pin">6번 (GND)</td><td>—</td></tr>
+      <tr><td class="pin">TRIG</td><td class="pin">16번 (GPIO23)</td><td>없음</td></tr>
+      <tr><td class="pin">ECHO</td><td class="pin">18번 (GPIO24)</td><td>1kΩ 직렬 + 18번 쪽에서 2kΩ → GND</td></tr>
+    </table>
+    </div>
+    <div class="panel" style="display:grid;gap:8px">
+      <h3>분압 계산</h3>
+      <p class="mono" style="font-family:var(--mono);font-size:14px">5V × 2kΩ / (1kΩ + 2kΩ) = 3.33V</p>
+      <p style="font-size:14px;color:var(--muted)">2kΩ가 없을 때 쓸 수 있는 조합:</p>
+      <ul style="font-size:14px">
+        <li>1kΩ + (1kΩ 두 개 직렬) → 3.33V</li>
+        <li>1kΩ + 1.5kΩ → 3.0V</li>
+        <li>1kΩ + 2.2kΩ → 3.44V (한계값이라 비추천)</li>
+      </ul>
+    </div>
+  </div>
+
+  <p class="note"><strong>Node 3 LCD가 핀을 덮을 때.</strong> 5인치 LCD 보드가 1~26번 핀을 덮으면 2·6·16·18번에 꽂을 수 없습니다. 신호선은 <span class="pin">29번 (GPIO5)</span> TRIG, <span class="pin">31번 (GPIO6)</span> ECHO로 옮기고, GND는 <span class="pin">39번</span>을 씁니다. 실행할 때 <code>--trigger 5 --echo 6</code>을 붙입니다. 5V 핀(2·4번)은 LCD 밑에 깔리니 <b>40핀 연장(스태킹) 헤더</b>를 끼우거나, LCD 보드에 5V 핀이 따로 나와 있는지 확인합니다.</p>
+</section>
+
+<section>
+  <h2><span class="tag">C</span>빵판 꽂을 때 주의</h2>
+  <div class="panel">
+  <ul>
+    <li>가운데 홈을 기준으로 한쪽의 <b>세로 5칸 한 줄</b>이 서로 연결됩니다. 부품의 두 다리를 같은 줄에 꽂으면 합선입니다.</li>
+    <li>긴 빵판은 + · − 레일이 <b>가운데에서 끊긴</b> 경우가 있습니다. 레일 양쪽 끝을 쓰면 점퍼선으로 이어 줍니다.</li>
+    <li>버튼은 가운데 홈을 걸쳐 꽂고, 대각선 방향 두 다리를 씁니다. 같은 쪽 두 다리는 원래 붙어 있어서 눌러도 변화가 없습니다.</li>
+    <li>LED는 방향이 있습니다. 긴 다리(+)가 저항·핀 쪽, 짧은 다리(−, 테두리 평평한 쪽)가 GND 쪽입니다.</li>
+    <li>모든 GND는 한 레일로 모읍니다. 매트릭스·LCD 모듈의 GND도 같은 − 레일에 꽂습니다.</li>
+    <li>배선을 바꿀 때는 USB를 뽑고 합니다. 특히 라즈베리파이 5V와 GPIO가 닿으면 GPIO가 망가집니다.</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2><span class="tag">D</span>꽂은 뒤 확인</h2>
+  <div class="grid2">
+    <div class="panel" style="display:grid;gap:10px">
+      <h3>아두이노</h3>
+      <ol style="font-size:14px">
+        <li>Arduino IDE에서 <code>booth_hw.ino</code> 업로드 (라이브러리: LiquidCrystal I2C, LedControl)</li>
+        <li>시리얼 모니터 115200, 줄 끝 “새 줄”</li>
+        <li><code>PING</code> → <code>PONG</code></li>
+        <li><code>TEST</code> → LED 3개, 플래시+부저, 매트릭스 아이콘 8개가 차례로 동작</li>
+        <li>버튼 누르기 → <code>BTN:START</code></li>
+      </ol>
+      <p style="font-size:13px;color:var(--muted)">LCD가 빈 화면이면 주소를 0x3F로 바꾸거나 모듈 뒤 파란 가변저항으로 대비를 돌립니다.</p>
+    </div>
+    <div class="panel" style="display:grid;gap:10px">
+      <h3>초음파 (Node 3)</h3>
+<pre>source ~/pb-venv/bin/activate
+python node3_sensor/proximity.py --test
+# LCD가 핀을 덮어 29·31번을 쓸 때
+python node3_sensor/proximity.py --test --trigger 5 --echo 6</pre>
+      <p style="font-size:14px">손을 30cm, 1m, 2m에 대 보고 거리가 맞게 찍히면 성공입니다. 그다음 <code>--test</code>를 빼고 실행하면 MQTT로 WAKE_UP · LEAVE를 보냅니다.</p>
+    </div>
+  </div>
+</section>
+</main>
