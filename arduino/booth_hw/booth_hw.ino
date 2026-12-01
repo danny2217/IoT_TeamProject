@@ -270,9 +270,16 @@ void setup() {
 
   Serial.begin(BAUD);
 
+  // If the LCD is missing or miswired, I2C can block forever and the whole booth stops.
+  // With a timeout the LCD calls just fail and LEDs, buzzer and button keep working.
+  Wire.begin();
+  Wire.setWireTimeout(3000, true);   // 3 ms, reset the I2C bus on timeout
   lcd.init();
   lcd.backlight();
-
+  if (Wire.getWireTimeoutFlag()) {
+    Serial.println(F("WARN:LCD_NOT_FOUND"));
+    Wire.clearWireTimeoutFlag();
+  }
 
   stateIdle();
   Serial.println(F("READY"));
