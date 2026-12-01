@@ -35,10 +35,13 @@ const uint8_t PIN_LED_GREEN  = 7;   // via 220 ohm
 const uint8_t PIN_BUZZER     = 9;   // passive buzzer
 // LCD I2C backpack: SDA -> A4, SCL -> A5
 
-const uint8_t LCD_ADDR = 0x27;      // try 0x3F if the screen stays blank
+// I2C LCD backpacks come as 0x27 (PCF8574) or 0x3F (PCF8574A); setup() picks the one that answers.
 const long BAUD = 115200;
 
-LiquidCrystal_I2C lcd(LCD_ADDR, 16, 2);
+LiquidCrystal_I2C lcd27(0x27, 16, 2);
+LiquidCrystal_I2C lcd3F(0x3F, 16, 2);
+LiquidCrystal_I2C *lcdp = &lcd27;
+#define lcd (*lcdp)
 
 
 // ---------- State ----------
@@ -274,12 +277,17 @@ void setup() {
   // With a timeout the LCD calls just fail and LEDs, buzzer and button keep working.
   Wire.begin();
   Wire.setWireTimeout(3000, true);   // 3 ms, reset the I2C bus on timeout
+  Wire.beginTransmission(0x3F);
+  bool at3F = (Wire.endTransmission() == 0);
+  Wire.beginTransmission(0x27);
+  bool at27 = (Wire.endTransmission() == 0);
+  lcdp = (at3F && !at27) ? &lcd3F : &lcd27;
   lcd.init();
   lcd.backlight();
-  if (Wire.getWireTimeoutFlag()) {
+  if (!at3F && !at27) {
     Serial.println(F("WARN:LCD_NOT_FOUND"));
-    Wire.clearWireTimeoutFlag();
   }
+  Wire.clearWireTimeoutFlag();
 
   stateIdle();
   Serial.println(F("READY"));
