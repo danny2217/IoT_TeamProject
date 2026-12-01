@@ -3,10 +3,21 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+.env
+*.log
 data/
 samples/output/booth_data/
 *.db
-.env
+
+# photos and composed results never go to GitHub
+captures/
+output/
+*.jpg
+*.jpeg
+*.png
+!docs/**/*.png
+
+# secrets (AWS keys, MQTT passwords)
 *.pem
 secrets*
 config.local.*
