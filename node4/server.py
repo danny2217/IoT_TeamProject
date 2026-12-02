@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import time
+from html import escape
 
 from flask import Flask, jsonify, request, send_file
 
@@ -67,32 +69,39 @@ def create_app(service: Node4Service) -> Flask:
             return jsonify({"ok": False, "error": str(exc)}), 400
         return jsonify(payload)
 
-    @app.get("/download/<session_id>")
-    def download_page(session_id: str):
-        session = service.store.get_session(session_id)
-        if session is None or session.get("status") != "OK":
-            return _page("결과를 찾을 수 없습니다", "<p>합성이 끝나지 않았거나 사진이 빠졌습니다.</p>"), 404
+    # 결과는 QR 토큰으로만 연다. 세션 ID(촬영 시각)로 여는 주소는 두지 않는다.
+    @app.get("/d/<token>")
+    def download_page(token: str):
+        session = service.session_for_token(token)
+        if session is None:
+            return _page("링크를 열 수 없습니다", "<p>주소가 틀렸거나 기간(24시간)이 지났습니다.</p>"), 404
         layout = "세로 4컷" if session.get("layout") == "vertical" else "2×2 와이드"
+        hours = max(1, round((session["expires_at"] - time.time()) / 3600))
         body = f"""
-        <p class="meta">{session_id} · {layout} · {session.get("frame_color")}</p>
-        <img class="photo" src="/results/{session_id}.jpg" alt="네컷 결과">
-        <a class="btn" href="/results/{session_id}.jpg" download>이미지 저장</a>
+        <p class="meta">{layout} · {escape(str(session.get("frame_color")))}</p>
+        <img class="photo" src="/d/{token}/photo.jpg" alt="네컷 결과">
+        <a class="btn" href="/d/{token}/photo.jpg" download="photobooth.jpg">이미지 저장</a>
+        <p class="note">부스 파이에 임시 저장된 사진입니다. 약 {hours}시간 뒤 링크가 사라지니 지금 저장해 주세요.</p>
         """
         return _page("촬영 결과", body)
 
-    @app.get("/results/<session_id>.jpg")
-    def result_file(session_id: str):
-        path = service.result_path(session_id)
+    @app.get("/d/<token>/photo.jpg")
+    def result_file(token: str):
+        session = service.session_for_token(token)
+        path = service.result_path(session["session_id"]) if session else None
         if path is None:
             return jsonify({"ok": False, "error": "결과 이미지가 없습니다."}), 404
         return send_file(path, mimetype="image/jpeg")
 
-    @app.get("/qr/<session_id>.png")
-    def qr_file(session_id: str):
-        path = service.qr_path(session_id)
-        if path is None:
-            return jsonify({"ok": False, "error": "QR이 없습니다."}), 404
-        return send_file(path, mimetype="image/png")
+    @app.after_request
+    def private_headers(response):
+        # 사진 링크가 캐시·검색·다른 사이트 Referer로 새지 않게
+        if request.path.startswith("/d/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     return app
 
@@ -114,6 +123,7 @@ def _page(title: str, body: str) -> str:
     .btn {{ display: block; margin-top: 16px; background: #161616; color: white;
            text-align: center; text-decoration: none; padding: 14px 16px;
            border-radius: 12px; }}
+    .note {{ color: #666; font-size: 14px; margin-top: 14px; }}
   </style>
 </head>
 <body>
