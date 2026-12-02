@@ -1,4 +1,4 @@
-"""세션·컷 저장. 기본은 SQLite와 로컬 폴더이고, 버킷이 있으면 S3에도 올린다."""
+"""세션·컷 저장. 기본은 SQLite와 로컬 폴더이고, GCS_BUCKET이 있으면 거기로도 올린다."""
 
 from __future__ import annotations
 
@@ -203,6 +203,42 @@ def _shot_dict(row: sqlite3.Row) -> dict:
     else:
         data["gaze_ok"] = bool(data["gaze_ok"])
     return data
+
+
+def upload_result(local_path: Path, key: str) -> tuple[str | None, str]:
+    """클라우드 URL과 저장 종류를 돌려준다. 둘 다 실패하면 (None, 'local')."""
+    url = upload_result_to_gcs(local_path, key)
+    if url:
+        return url, "gcs"
+    url = upload_result_to_s3(local_path, key)
+    if url:
+        return url, "s3"
+    return None, "local"
+
+
+def upload_result_to_gcs(local_path: Path, key: str) -> str | None:
+    """GCS_BUCKET이 있으면 올리고 공개 주소를 돌려준다. 실패하면 None.
+
+    주소는 아는 사람만 열 수 있게 객체 읽기만 공개한다. 버킷 목록은 공개하지 않는다.
+    """
+    bucket_name = os.environ.get("GCS_BUCKET", "").strip()
+    if not bucket_name:
+        return None
+    try:
+        from google.cloud import storage
+    except ImportError:
+        print("[node4] google-cloud-storage가 없어 GCS 업로드를 건너뜁니다.")
+        return None
+    try:
+        client = storage.Client()
+        blob = client.bucket(bucket_name).blob(key)
+        blob.upload_from_filename(
+            str(local_path), content_type="image/jpeg", timeout=8
+        )
+    except Exception as exc:
+        print(f"[node4] GCS 업로드 실패, 다음 저장소를 사용합니다: {exc}")
+        return None
+    return f"https://storage.googleapis.com/{bucket_name}/{key}"
 
 
 def upload_result_to_s3(local_path: Path, key: str) -> str | None:
