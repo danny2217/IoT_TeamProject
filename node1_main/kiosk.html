@@ -40,6 +40,8 @@
   @keyframes spin { to { transform: rotate(360deg) } }
   .qr { background: #fff; padding: 2vh; border-radius: 2vh; width: 46vh; height: 46vh; }
   .qr img { width: 100%; height: 100%; display: block; }
+  .warn { font-size: 2.6vh; line-height: 1.5; color: #8a5300; background: #fff4d6; border: 2px solid #f0b429;
+          border-radius: 1.6vh; padding: 1.4vh 2.4vh; margin: 1vh 0 1.6vh; max-width: 70vw; }
   .url { font-size: 2.2vh; color: var(--soft); word-break: break-all; max-width: 70vw; }
   #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
   #flash.go { animation: flash .6s ease-out; }
@@ -136,6 +138,8 @@ function screen(s) {
               <div class="qr"><img alt="다운로드 QR 코드" src="/qr.svg?text=${encodeURIComponent(s.url || '')}"
                    onerror="this.parentNode.style.display='none'"></div>
               <h1>QR을 찍어 사진을 받아 가세요</h1>
+              ${s.storage === 'local' ? `<p class="warn">⚠ 인터넷 저장에 실패해 <b>부스 파이에 임시 저장</b>했어요.<br>
+                 부스와 <b>같은 와이파이</b>에 연결한 뒤 QR을 찍어 주세요 (24시간 뒤 삭제).</p>` : ''}
               <p class="url">${esc(s.url)}</p>`;
     case 'ERROR':
       return `<p class="eyebrow">잠시만요</p>
@@ -148,7 +152,7 @@ function screen(s) {
 
 function render(snap) {
   const s = snap.session || {};
-  const key = JSON.stringify([s.state, s.session_id, s.shot, s.count, s.gaze_warn, s.frame_color, s.layout, s.url, s.error]);
+  const key = JSON.stringify([s.state, s.session_id, s.shot, s.count, s.gaze_warn, s.frame_color, s.layout, s.url, s.storage, s.error]);
   if (key !== lastKey) {
     if (s.state === 'CAPTURE' && !lastKey.includes('"CAPTURE"')) {
       const f = document.getElementById('flash');

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import time
 from io import BytesIO
 from pathlib import Path
@@ -17,6 +18,7 @@ from node4.faces import detect_faces, estimate_smile_score
 from node4.storage import Store, upload_result
 
 SESSION_RE = re.compile(r"^S[A-Za-z0-9-]{1,48}$")
+TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 ANGLES = {"front", "side"}
 SHOTS = {1, 2}
 
@@ -31,6 +33,8 @@ class Node4Service:
         base = public_base or os.environ.get("BOOTH_PUBLIC_BASE", "http://127.0.0.1:8080")
         self.public_base = base.rstrip("/")
         self.sample_note = sample_note
+        # QR 링크 유효 시간 (BOOTH_LINK_TTL_H 시간, 기본 24)
+        self.link_ttl_s = int(float(os.environ.get("BOOTH_LINK_TTL_H", "24")) * 3600)
 
     def add_photo(
         self,
@@ -117,9 +121,13 @@ class Node4Service:
 
         out_path = self.store.result_dir / f"{session_id}.jpg"
         result.image.save(out_path, "JPEG", quality=95, subsampling=0)
-        remote_url, storage = upload_result(out_path, f"results/{session_id}.jpg")
-        local_url = f"{self.public_base}/download/{session_id}"
-        # 클라우드에 올라가면 QR은 그 주소를 담는다. 핫스팟 밖 폰에서도 열린다.
+        # 세션 ID(촬영 시각)는 추측할 수 있으니 링크·클라우드 파일 이름에는 무작위 토큰을 넣는다.
+        token = secrets.token_hex(12)          # 96비트, URL에 안전한 0-9a-f
+        self.store.save_link(token, session_id, int(time.time()) + self.link_ttl_s)
+        remote_url, storage = upload_result(out_path, f"results/{session_id}-{token}.jpg")
+        local_url = f"{self.public_base}/d/{token}"
+        # 클라우드(GCS)에 올라가면 QR은 그 주소 (핫스팟 밖에서도 열림),
+        # 실패하면 부스 파이 주소 (같은 와이파이에서만 열림 → 키오스크·LCD에 안내)
         download_url = remote_url or local_url
         self._write_qr(session_id, download_url)
         self.store.save_session({
@@ -136,15 +144,31 @@ class Node4Service:
             "status": "OK",
             "error": None,
         })
+        if storage == "local":
+            print(f"[node4] 클라우드 업로드 안 됨 → 부스 파이에 저장 ({session_id})")
         return {
             "session_id": session_id,
             "status": "OK",
             "layout": result.layout,
             "best_shot": result.best_shot,
             "url": download_url,
+            "storage": storage,
             "error": None,
             "ts": now_ms(),
         }
+
+    def session_for_token(self, token: str) -> dict | None:
+        """QR 토큰 → 합성이 끝난 세션. 형식이 틀리거나, 없거나, 만료됐으면 None."""
+        if not TOKEN_RE.match(token or ""):
+            return None
+        link = self.store.get_link(token)
+        if link is None or link["expires_at"] < time.time():
+            return None
+        session = self.store.get_session(link["session_id"])
+        if not session or session.get("status") != "OK":
+            return None
+        session["expires_at"] = link["expires_at"]
+        return session
 
     def _load_shots(self, session_id: str) -> list[ShotInput]:
         rows = { (row["shot"], row["angle"]): row for row in self.store.list_shots(session_id) }

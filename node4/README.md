@@ -64,7 +64,7 @@ python -m node4 serve --mqtt
 {"session_id": "S20261111-142501", "frame_color": "pink"}
 ```
 
-결과 페이지는 `GET /download/{session_id}`, 이미지는 `GET /results/{session_id}.jpg`, QR은 `GET /qr/{session_id}.png`.
+결과 페이지는 `GET /d/{token}`, 이미지는 `GET /d/{token}/photo.jpg`. token은 합성할 때마다 새로 만드는 무작위 값(24자)이고 `BOOTH_LINK_TTL_H`시간(기본 24) 뒤 만료된다. 세션 ID(촬영 시각)로 여는 주소는 없다. GCS에 올라가면 QR은 `results/{session_id}-{token}.jpg` 공개 주소, 실패하면 위 파이 주소이고 응답에 `storage: "local"`이 붙어 키오스크·LCD가 '부스 와이파이에서만 열림'을 안내한다.
 
 ## 클라우드 저장 (GCS)
 

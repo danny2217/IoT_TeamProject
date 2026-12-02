@@ -32,3 +32,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     error         TEXT,
     created_at    TEXT NOT NULL
 );
+
+-- QR 링크: 세션 ID 대신 추측할 수 없는 토큰으로만 결과를 열게 한다 (기본 24시간 뒤 만료)
+CREATE TABLE IF NOT EXISTS links (
+    token         TEXT PRIMARY KEY,
+    session_id    TEXT NOT NULL,
+    expires_at    INTEGER NOT NULL        -- epoch 초
+);
