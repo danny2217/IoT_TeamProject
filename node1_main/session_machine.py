@@ -108,6 +108,7 @@ class SessionMachine:
             payload["frame_color"] = self.frame_color
         if self.state == DONE and self.url:
             payload["url"] = self.url
+            payload["storage"] = self.storage or "local"
         if self.state == ERROR and self.error:
             payload["error"] = self.error
         if self.state == COUNTDOWN:
@@ -123,6 +124,7 @@ class SessionMachine:
         self.layout = None
         self.frame_color = None
         self.url = None
+        self.storage = None
         self.error = None
         self.deadline = None
         self.step = 0
@@ -209,11 +211,15 @@ class SessionMachine:
         else:
             self._fail(reason)
 
-    def _done(self, url: str) -> None:
+    def _done(self, url: str, storage: str | None = None) -> None:
         self.url = url
+        # Node 4가 클라우드 업로드에 실패하면 사진은 부스 파이에만 있다 → 같은 와이파이에서만 열림
+        self.storage = storage or "local"
         self.deadline = self.clock() + self.cfg.done_hold_s
         self._set(DONE)
         self._arduino("DONE")
+        if self.storage == "local":
+            self._arduino("LCD:Scan the QR!|Booth Wi-Fi only")
 
     def _fail(self, reason: str) -> None:
         self.error = reason
@@ -295,7 +301,7 @@ class SessionMachine:
             if (self.state == COMPOSE and event.get("session_id") == self.session_id
                     and self.compose_retry_at is None):
                 if event.get("status") == "OK":
-                    self._done(event.get("url"))
+                    self._done(event.get("url"), event.get("storage"))
                 else:
                     self._compose_failed(event.get("error") or "compose failed")
 

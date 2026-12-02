@@ -65,6 +65,7 @@ class SchemaTests(unittest.TestCase):
                 "shot_scores", "file_path", "download_url", "s3_url", "storage",
                 "status", "error", "created_at",
             ],
+            "links": ["token", "session_id", "expires_at"],
         }.items():
             for sql in (sqlite_sql, rds_sql):
                 body = sql.split(f"CREATE TABLE IF NOT EXISTS {table}", 1)[1]
@@ -143,13 +144,22 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(body["status"], "OK")
             self.assertEqual(body["layout"], "vertical")
             self.assertEqual(body["best_shot"], f"{session}_2_front.jpg")
-            self.assertTrue(body["url"].endswith(f"/download/{session}"))
+            self.assertEqual(body["storage"], "local")
+            self.assertTrue(body["url"].startswith("http://127.0.0.1:8080/d/"))
+            self.assertNotIn(session, body["url"])           # 링크에 세션 ID(촬영 시각)가 없다
+            token = body["url"].rsplit("/", 1)[1]
+            self.assertGreaterEqual(len(token), 16)
 
-            page = client.get(f"/download/{session}")
+            page = client.get(f"/d/{token}")
             self.assertEqual(page.status_code, 200)
             self.assertIn("촬영 결과".encode(), page.data)
-            self.assertEqual(client.get(f"/results/{session}.jpg").status_code, 200)
-            self.assertEqual(client.get(f"/qr/{session}.png").status_code, 200)
+            self.assertEqual(page.headers["Cache-Control"], "no-store")
+            self.assertEqual(page.headers["Referrer-Policy"], "no-referrer")
+            self.assertEqual(client.get(f"/d/{token}/photo.jpg").status_code, 200)
+            # 세션 ID로 여는 옛 주소, 틀린 토큰은 모두 막힌다
+            for path in (f"/download/{session}", f"/results/{session}.jpg", f"/qr/{session}.png",
+                         "/d/" + "A" * 22, "/d/" + "A" * 22 + "/photo.jpg", "/d/../etc"):
+                self.assertEqual(client.get(path).status_code, 404, path)
 
             stored = service.store.get_session(session)
             self.assertEqual(stored["storage"], "local")
@@ -171,6 +181,43 @@ class PipelineTests(unittest.TestCase):
 
             bad = client.post("/api/compose", json={"session_id": session, "frame_color": "gold"})
             self.assertEqual(bad.status_code, 400)
+
+    def test_link_expires_and_tokens_differ(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service = Node4Service(Store(tmp), public_base="http://booth:5000")
+            client = create_app(service).test_client()
+            urls = []
+            for session in ("S20261202-170000", "S20261202-170001"):
+                for shot, angle in [(1, "front"), (1, "side"), (2, "front"), (2, "side")]:
+                    service.add_photo(session_id=session, shot=shot, angle=angle,
+                                      data=image_bytes(solid((90, 90, 90))), face_count=1)
+                urls.append(service.compose(session)["url"])
+            self.assertNotEqual(urls[0], urls[1])
+            token = urls[0].rsplit("/", 1)[1]
+            self.assertEqual(client.get(f"/d/{token}").status_code, 200)
+            link = service.store.get_link(token)
+            service.store.save_link(token, link["session_id"], 1)      # 1970년 = 만료
+            self.assertEqual(client.get(f"/d/{token}").status_code, 404)
+            self.assertEqual(client.get(f"/d/{token}/photo.jpg").status_code, 404)
+
+    def test_cloud_upload_puts_cloud_url_in_qr(self):
+        import node4.service as svc
+        with tempfile.TemporaryDirectory() as tmp:
+            service = Node4Service(Store(tmp), public_base="http://booth:5000")
+            session = "S20261202-170002"
+            for shot, angle in [(1, "front"), (1, "side"), (2, "front"), (2, "side")]:
+                service.add_photo(session_id=session, shot=shot, angle=angle,
+                                  data=image_bytes(solid((90, 90, 90))), face_count=1)
+            keys = []
+            original = svc.upload_result
+            svc.upload_result = lambda path, key: (keys.append(key) or f"https://cloud/{key}", "gcs")
+            try:
+                body = service.compose(session)
+            finally:
+                svc.upload_result = original
+            self.assertEqual(body["storage"], "gcs")
+            self.assertEqual(body["url"], f"https://cloud/{keys[0]}")
+            self.assertTrue(keys[0].startswith(f"results/{session}-"))   # 클라우드 파일 이름에도 토큰
 
     def test_capture_done_metadata_reaches_compose(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -34,3 +34,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at    DATETIME     NOT NULL,
     PRIMARY KEY (session_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- QR 링크: 세션 ID 대신 추측할 수 없는 토큰으로만 결과를 열게 한다 (기본 24시간 뒤 만료)
+CREATE TABLE IF NOT EXISTS links (
+    token         VARCHAR(64)  NOT NULL,
+    session_id    VARCHAR(64)  NOT NULL,
+    expires_at    BIGINT       NOT NULL,          -- epoch 초
+    PRIMARY KEY (token)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

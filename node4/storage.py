@@ -178,6 +178,18 @@ class Store:
                 },
             )
 
+    def save_link(self, token: str, session_id: str, expires_at: int) -> None:
+        with self._db() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO links (token, session_id, expires_at) VALUES (?, ?, ?)",
+                (token, session_id, int(expires_at)),
+            )
+
+    def get_link(self, token: str) -> dict | None:
+        with self._db() as conn:
+            row = conn.execute("SELECT * FROM links WHERE token=?", (token,)).fetchone()
+        return dict(row) if row else None
+
     def get_session(self, session_id: str) -> dict | None:
         with self._db() as conn:
             row = conn.execute(
