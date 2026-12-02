@@ -7,5 +7,7 @@ pillow>=10.0
 qrcode>=7.4
 opencv-python-headless>=4.8
 
-# S3에 올릴 때만 설치한다. 키가 없으면 Node 4는 로컬 저장으로 동작한다.
+# 결과 사진을 GCS에 올릴 때 필요하다. GCS_BUCKET이 없으면 로컬 저장으로 동작한다.
+google-cloud-storage>=2.16,<3
+# AWS를 쓸 때만 설치한다.
 # boto3>=1.34

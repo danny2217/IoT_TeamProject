@@ -10,7 +10,7 @@
 - 얼굴 좌표가 칸 중앙에 오도록 크롭. 좌표가 없으면 OpenCV Haar, 그것도 없으면 가운데 크롭
 - 사진이 하나라도 없으면 합성하지 않고 `missing shot 2 side` 형식의 오류
 - 세션 DB(SQLite), 결과 JPEG, 다운로드 페이지, QR
-- `AWS_S3_BUCKET`이 있으면 S3에 올리고, 없거나 실패하면 로컬 파일을 쓴다
+- `GCS_BUCKET`이 있으면 Google Cloud Storage에 올리고, 없거나 실패하면 로컬 파일을 쓴다. `AWS_S3_BUCKET`은 GCS를 안 쓸 때만 본다
 
 브로커는 규약대로 Node 1이다. AWS는 결과 저장과 다운로드용이다.
 
@@ -66,17 +66,22 @@ python -m node4 serve --mqtt
 
 결과 페이지는 `GET /download/{session_id}`, 이미지는 `GET /results/{session_id}.jpg`, QR은 `GET /qr/{session_id}.png`.
 
-## AWS
+## 클라우드 저장 (GCS)
 
-버킷을 쓸 때만:
+프로젝트 루트 `.env`를 `python -m node4`가 읽는다. 예시:
 
-```powershell
-$env:AWS_S3_BUCKET = "버킷이름"
-$env:AWS_REGION = "ap-northeast-2"
-pip install boto3
+```
+GCS_BUCKET=yeop-2026-photobooth
+GOOGLE_APPLICATION_CREDENTIALS=secrets/photobooth-uploader.json
 ```
 
-스키마는 `node4/schema.sql`. 로컬은 SQLite(`data/booth.db` 또는 demo의 `booth_data`)이고, RDS로 옮길 때는 같은 컬럼의 `node4/schema_rds.sql`을 쓴다. 결과 객체 키는 `results/{session_id}.jpg`다.
+업로드가 되면 QR과 MQTT `url`은 `https://storage.googleapis.com/yeop-2026-photobooth/results/{세션}.jpg`가 된다. 같은 핫스팟이 아니어도 열린다. 버킷 목록은 공개하지 않고, 주소를 아는 사람만 그 파일을 볼 수 있다. 업로드가 실패하면 예전처럼 파이 주소 QR을 쓴다.
+
+키 파일은 git에 올리지 않는다. `.gitignore`의 `secrets*`와 `.env`가 막는다. 이 폴더는 OneDrive 안에 있으니 키 파일이 클라우드로 동기화될 수 있다.
+
+AWS를 쓸 때만 `AWS_S3_BUCKET`과 `AWS_REGION`을 넣고 `boto3`를 설치한다. `GCS_BUCKET`이 있으면 AWS는 호출하지 않는다.
+
+스키마는 `node4/schema.sql`. 로컬은 SQLite(`data/booth.db` 또는 demo의 `booth_data`)이고, RDS로 옮길 때는 같은 컬럼의 `node4/schema_rds.sql`을 쓴다. 결과 객체 키는 `results/{session_id}.jpg`다. `s3_url` 컬럼에는 GCS 주소도 넣는다.
 
 얼굴 좌표가 없고 OpenCV 5라 Haar Cascade가 없으면 `node4/models/face_detection_yunet_2023mar.onnx`를 쓴다. 모델은 [OpenCV Zoo YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)에서 받았다.
 
@@ -84,4 +89,4 @@ pip install boto3
 
 1. Node 4(RPi 3B)에서 `python -m node4 serve --host 0.0.0.0 --mqtt`를 실행한다. `common/booth_mqtt.py`는 막심님 브랜치의 파일을 그대로 둔다.
 2. 성환님 Node 2는 `POST /api/photos`로 보낸다. 예시 주소가 5000번이면 `python -m node4 serve --host 0.0.0.0 --port 5000 --mqtt`로 맞춘 뒤, 실제 사진 4장으로 한 세션을 돌린다.
-3. AWS 계정이 정해지면 `AWS_S3_BUCKET`과 `BOOTH_PUBLIC_BASE`를 넣고 합성 결과 한 장을 올린다. QR이 그 주소를 담는다.
+3. 파이로 이 저장소를 복사한 뒤 `secrets/photobooth-uploader.json`도 같이 두고, `.env`의 `GOOGLE_APPLICATION_CREDENTIALS`가 그 파일을 가리키게 한다. `pip install google-cloud-storage` 후 합성 한 장이 `https://storage.googleapis.com/yeop-2026-photobooth/results/` 아래에서 열리면 된다.

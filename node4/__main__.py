@@ -16,6 +16,24 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
+def _load_dotenv(path: Path) -> None:
+    """프로젝트 루트의 .env. 이미 있는 환경변수는 덮어쓰지 않는다."""
+    import os
+
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key == "GOOGLE_APPLICATION_CREDENTIALS" and value and not Path(value).is_absolute():
+            value = str((path.parent / value).resolve())
+        os.environ.setdefault(key, value)
+
+
 def _public_base(args) -> str:
     """QR에 들어갈 주소. 모든 주소에서 받을 때(0.0.0.0, ::)는 그 값을 쓰면 폰에서 안 열린다."""
     import os
@@ -50,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
                             "(없으면 BOOTH_PUBLIC_BASE, 그것도 없으면 이 파이 이름.local)")
 
     args = parser.parse_args(argv)
+    _load_dotenv(ROOT / ".env")
     if args.command == "demo":
         from node4.demo import run_demo
 

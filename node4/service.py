@@ -14,7 +14,7 @@ from PIL import Image, UnidentifiedImageError
 
 from node4.composer import FRAME_COLORS, REQUIRED_SHOTS, ComposeError, ShotInput, compose_shots
 from node4.faces import detect_faces, estimate_smile_score
-from node4.storage import Store, upload_result_to_s3
+from node4.storage import Store, upload_result
 
 SESSION_RE = re.compile(r"^S[A-Za-z0-9-]{1,48}$")
 ANGLES = {"front", "side"}
@@ -117,8 +117,10 @@ class Node4Service:
 
         out_path = self.store.result_dir / f"{session_id}.jpg"
         result.image.save(out_path, "JPEG", quality=95, subsampling=0)
-        s3_url = upload_result_to_s3(out_path, f"results/{session_id}.jpg")
-        download_url = f"{self.public_base}/download/{session_id}"
+        remote_url, storage = upload_result(out_path, f"results/{session_id}.jpg")
+        local_url = f"{self.public_base}/download/{session_id}"
+        # 클라우드에 올라가면 QR은 그 주소를 담는다. 핫스팟 밖 폰에서도 열린다.
+        download_url = remote_url or local_url
         self._write_qr(session_id, download_url)
         self.store.save_session({
             "session_id": session_id,
@@ -129,8 +131,8 @@ class Node4Service:
             "shot_scores": json.dumps(result.shot_scores, ensure_ascii=False),
             "file_path": str(out_path),
             "download_url": download_url,
-            "s3_url": s3_url,
-            "storage": "s3" if s3_url else "local",
+            "s3_url": remote_url,
+            "storage": storage,
             "status": "OK",
             "error": None,
         })
