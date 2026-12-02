@@ -99,6 +99,7 @@ class HappyPath(unittest.TestCase):
         h.send(type="compose_result", session_id=h.m.session_id, status="OK", url="http://x/1")
         self.assertEqual(h.m.state, DONE)
         self.assertEqual(h.of("state")[-1]["url"], "http://x/1")
+        self.assertEqual(h.of("state")[-1]["storage"], "local")      # 표시 없으면 로컬로 안내
 
         h.run(20.1)
         self.assertEqual(h.m.state, IDLE)
@@ -316,6 +317,32 @@ class ArduinoText(unittest.TestCase):
                 for line in cmd[4:].split("|"):
                     self.assertLessEqual(len(line), 16, cmd)
                     self.assertTrue(line.isascii(), cmd)
+
+
+class LocalStorageNotice(unittest.TestCase):
+    """클라우드 업로드가 안 되면 키오스크·LCD에 '부스 와이파이에서만' 안내."""
+
+    def _finish(self, **result):
+        h = Harness(shots=1, expected_cameras=("node2",))
+        h.send(type="button")
+        h.send(type="button")
+        h.run(3.7)
+        h.cameras_report()
+        h.run(0.1)
+        h.send(type="button")
+        h.send(type="compose_result", session_id=h.m.session_id, status="OK", **result)
+        self.assertEqual(h.m.state, DONE)
+        return h
+
+    def test_local_result_warns_on_lcd_and_kiosk(self):
+        h = self._finish(url="http://booth/d/tok", storage="local")
+        self.assertEqual(h.of("state")[-1]["storage"], "local")
+        self.assertIn("LCD:Scan the QR!|Booth Wi-Fi only", h.arduino())
+
+    def test_cloud_result_has_no_warning(self):
+        h = self._finish(url="https://cloud/x.jpg", storage="cloud")
+        self.assertEqual(h.of("state")[-1]["storage"], "cloud")
+        self.assertFalse(any("Wi-Fi" in c for c in h.arduino()))
 
 
 class NodeLossAndRetry(unittest.TestCase):
