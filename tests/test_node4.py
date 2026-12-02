@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
@@ -18,6 +19,7 @@ if str(ROOT) not in sys.path:
 from node4.composer import (  # noqa: E402
     ComposeError,
     ShotInput,
+    _font,
     compose_shots,
     face_center_crop,
     layout_for_face_count,
@@ -103,6 +105,10 @@ class ComposerTests(unittest.TestCase):
         self.assertEqual(black.getpixel((0, 0)), (20, 20, 22))
         self.assertEqual(pink.getpixel((0, 0)), (255, 226, 234))
         self.assertNotEqual(black.getpixel((0, 0)), pink.getpixel((0, 0)))
+
+    def test_footer_uses_the_bundled_korean_font(self):
+        font = _font(32, bold=True)
+        self.assertIn("NanumGothic", Path(font.path).name)
 
     def test_offcenter_face_moves_to_the_middle(self):
         image = Image.new("RGB", (300, 200), (0, 0, 255))
@@ -200,6 +206,27 @@ class PipelineTests(unittest.TestCase):
             self.assertIsNone(result["error"])
             raw = json.dumps(result)
             self.assertNotIn("__", raw)
+
+    def test_cloud_url_replaces_the_local_qr_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service = Node4Service(Store(tmp), public_base="http://127.0.0.1:8080")
+            session = "S20261111-170000"
+            for shot, angle in [(1, "front"), (1, "side"), (2, "front"), (2, "side")]:
+                service.add_photo(
+                    session_id=session,
+                    shot=shot,
+                    angle=angle,
+                    data=image_bytes(solid((80, 80, 80))),
+                    smile_score=10,
+                    face_count=2,
+                )
+            remote = "https://storage.googleapis.com/yeop-2026-photobooth/results/x.jpg"
+            with patch("node4.service.upload_result", return_value=(remote, "gcs")):
+                result = service.compose(session, frame_color="white")
+            self.assertEqual(result["url"], remote)
+            stored = service.store.get_session(session)
+            self.assertEqual(stored["storage"], "gcs")
+            self.assertEqual(stored["s3_url"], remote)
 
 
 if __name__ == "__main__":

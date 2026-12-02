@@ -13,8 +13,11 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+_FONT_DIR = Path(__file__).resolve().parent / "fonts"
 
 FRAME_COLORS = {
     "white": {
@@ -323,9 +326,12 @@ def _draw_footer(draw, spec, palette, when: date, sample_note: bool) -> None:
 
 
 def _font(size: int, bold: bool) -> ImageFont.ImageFont:
+    """저장소의 나눔고딕을 먼저 쓴다. 파이에는 맑은 고딕이 없어서 한글이 네모로 나왔다."""
+    bundled = "NanumGothic-Bold.ttf" if bold else "NanumGothic-Regular.ttf"
     names = ["malgunbd.ttf", "malgun.ttf"] if bold else ["malgun.ttf", "malgunbd.ttf"]
     windows = os.environ.get("WINDIR", r"C:\Windows")
-    candidates = [os.path.join(windows, "Fonts", name) for name in names]
+    candidates = [str(_FONT_DIR / bundled)]
+    candidates += [os.path.join(windows, "Fonts", name) for name in names]
     candidates += [
         "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf" if bold else "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
