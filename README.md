@@ -25,7 +25,7 @@
 | Node 3 (측면) | `raspi2` | Raspberry Pi 3B + 카메라 모듈 + 5인치 LCD | 측면 동시 촬영, LCD 상태 표시 |
 | Node 4 (합성) | `raspberrypi` | Raspberry Pi 400(키보드 일체형) | 네컷 합성, 결과 페이지·QR(포트 5000), GCS 업로드와 로컬 대체 저장 |
 
-모든 기기는 같은 와이파이(휴대폰 핫스팟)에 접속합니다. 제어 메시지는 Node 1의 MQTT 브로커를 거치고, 사진 파일만 HTTP(`POST /api/photos`)로 Node 4에 올라갑니다. 토픽과 메시지 형식은 [`docs/MQTT_PROTOCOL.md`](docs/MQTT_PROTOCOL.md)에 있습니다.
+라즈베리 파이 4대는 같은 와이파이(휴대폰 핫스팟)에 접속하고, 아두이노는 Node 1에 USB로 연결합니다. 제어 메시지는 Node 1의 MQTT 브로커를 거치고, 사진 파일만 HTTP(`POST /api/photos`)로 Node 4에 올라갑니다. 토픽과 메시지 형식은 [`docs/MQTT_PROTOCOL.md`](docs/MQTT_PROTOCOL.md)에 있습니다.
 
 ## 3. 저장소 구조
 
@@ -59,9 +59,11 @@ IoT_TeamProject/
 │   ├── booth_hw/booth_hw.ino   부스 스케치: 16×2 I2C LCD, LED 3색, 부저, 시작 버튼
 │   └── parts_test/parts_test.ino   부품 점검 스케치
 ├── common/booth_mqtt.py        모든 노드가 쓰는 MQTT 연결·토픽 상수·메시지 형식
-├── deploy/                     Pi별 시작 스크립트 (최종 데모 4대 구성)
-│   ├── node1/node1_up.sh       Node 1: 세션 관리 + 키오스크
-│   ├── raspi/booth_up_4pi.sh   Node 2: 정면 카메라 + 근접 센서 (kiosk6.py: IPv4·IPv6 키오스크)
+├── deploy/                     Pi별 시작 스크립트
+│   ├── node1/node1_up.sh       Node 1: 세션 관리 + 키오스크 (raspi/kiosk6.py를 홈 폴더에 두고 사용)
+│   ├── raspi/booth_up_4pi.sh   Node 2: 정면 카메라 + 근접 센서 (최종 데모 4대 구성)
+│   ├── raspi/kiosk6.py         IPv4·IPv6 양쪽에서 열리는 키오스크 서버
+│   ├── raspi/booth_up.sh, run_node2.sh   이전 2대 데모용 (raspi가 Node 1·2·4 겸용)
 │   ├── raspi2/start-node3.sh   Node 3: 측면 카메라 + LCD
 │   └── raspberrypi/start-node4.sh   Node 4: 합성 + GCS
 ├── mosquitto/photobooth.conf   Node 1 MQTT 브로커 설정
@@ -103,6 +105,7 @@ python -m unittest tests.test_session_machine
 ## 5. 협업 방식
 
 - 각자 기능 브랜치에서 작업한 뒤 `main`에 합쳤습니다. 예: `feature/node4-compose`(유현종, PR #1·#3·#4), `vision_part`(장성환, PR #2), `feature/mqtt-arduino-sensor`(막심).
+- 14~15주차 데모 준비 수정은 작은 브랜치로 나눠 합쳤습니다: `vision_final`(시선 셔터·부팅 안정화), `arduino-no-matrix`·`arduino-i2c-timeout`·`arduino-lcd-autoaddr`(아두이노), `raspi-arduino-proximity`(근접 센서), `qr-link-security`(QR 토큰 링크).
 - 노드 사이 약속은 `docs/MQTT_PROTOCOL.md`로 먼저 정하고, 통신 코드는 `common/booth_mqtt.py` 하나를 함께 썼습니다.
 - 주차별 진행은 커밋 메시지 앞머리(week10~week14)로 구분했습니다.
 - GCS 서비스 계정 키와 `.env`는 `.gitignore`로 저장소에서 제외했습니다.
