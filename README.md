@@ -23,7 +23,7 @@
 | Node 1 (제어) | `pb-node1` | Raspberry Pi 400(키보드 일체형) + Arduino Uno(USB) + 모니터 | MQTT 브로커, 세션 상태 관리, 키오스크 웹 UI(포트 8000), 아두이노 LCD·LED·부저·버튼 |
 | Node 2 (정면) | `raspi` | Raspberry Pi 400(키보드 일체형) + USB 웹캠(C922) + HC-SR04 | 제스처·인원수·시선·미소 인식, 정면 촬영, 미리보기(포트 8080), 근접 감지 |
 | Node 3 (측면) | `raspi2` | Raspberry Pi 3B + 카메라 모듈 + 5인치 LCD | 측면 동시 촬영, LCD 상태 표시 |
-| Node 4 (합성) | `raspberrypi` | Raspberry Pi 4 | 네컷 합성, 결과 페이지·QR(포트 5000), GCS 업로드와 로컬 대체 저장 |
+| Node 4 (합성) | `raspberrypi` | Raspberry Pi 400(키보드 일체형) | 네컷 합성, 결과 페이지·QR(포트 5000), GCS 업로드와 로컬 대체 저장 |
 
 모든 기기는 같은 와이파이(휴대폰 핫스팟)에 접속합니다. 제어 메시지는 Node 1의 MQTT 브로커를 거치고, 사진 파일만 HTTP(`POST /api/photos`)로 Node 4에 올라갑니다. 토픽과 메시지 형식은 [`docs/MQTT_PROTOCOL.md`](docs/MQTT_PROTOCOL.md)에 있습니다.
 
