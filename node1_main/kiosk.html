@@ -53,11 +53,17 @@
   #bar .spacer { flex: 1; }
   #lost { position: fixed; top: 2vh; right: 2vw; background: var(--bad); color: #fff; padding: 1vh 2vh; border-radius: 1vh; font-size: 2vh; display: none; }
   body.sleep #stage { opacity: .85; }
+  #home { position: fixed; top: 2vh; left: 2vw; z-index: 5; font: 700 2.4vh var(--font); color: var(--light);
+          background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); border-radius: 1.4vh;
+          padding: 1.2vh 2.4vh; cursor: pointer; }
+  #home:active { background: var(--coral); }
+  body.sleep #home { display: none; }
 </style>
 </head>
 <body class="sleep">
 <main id="stage"></main>
 <div id="flash"></div>
+<button id="home" type="button">⌂ 처음 화면</button>
 <div id="lost">Node 1 연결 끊김 · 다시 연결 중…</div>
 <footer id="bar">
   <span class="node"><span class="dot" id="d-node1"></span>Node 1 제어</span>
@@ -170,6 +176,13 @@ function render(snap) {
     snap.faces != null ? `인원 ${snap.faces}명${layout}` : (layout ? layout.slice(3) : '');
   document.getElementById('lost').style.display = snap.broker === false ? 'block' : 'none';
 }
+
+document.getElementById('home').onclick = async () => {
+  const b = document.getElementById('home');
+  b.disabled = true;
+  try { await fetch('/home', { method: 'POST' }); } catch (e) { /* SSE shows the lost banner */ }
+  setTimeout(() => { b.disabled = false; }, 1500);
+};
 
 function start() {
   const es = new EventSource('/events');

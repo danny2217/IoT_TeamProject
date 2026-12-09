@@ -245,7 +245,7 @@ def upload_result_to_gcs(local_path: Path, key: str) -> str | None:
         client = storage.Client()
         blob = client.bucket(bucket_name).blob(key)
         blob.upload_from_filename(
-            str(local_path), content_type="image/jpeg", timeout=8
+            str(local_path), content_type="image/jpeg", timeout=30
         )
     except Exception as exc:
         print(f"[node4] GCS 업로드 실패, 다음 저장소를 사용합니다: {exc}")

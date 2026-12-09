@@ -476,3 +476,38 @@ class NodeLossAndRetry(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KioskHomeButton(unittest.TestCase):
+    """키오스크 '처음 화면' 버튼: 어느 단계에서든 세션을 버리고 SLEEP으로."""
+
+    def test_home_during_compose_goes_to_sleep_and_ignores_late_result(self):
+        h = Harness(shots=1, expected_cameras=("node2",))
+        h.send(type="button")
+        h.send(type="button")
+        h.run(3.7)
+        h.cameras_report()
+        h.run(0.1)
+        h.send(type="button")
+        self.assertEqual(h.m.state, COMPOSE)
+        old = h.m.session_id
+        h.send(type="home")
+        self.assertEqual(h.m.state, SLEEP)
+        self.assertIsNone(h.m.session_id)
+        self.assertEqual(h.arduino()[-1], "STATE:SLEEP")
+        h.send(type="compose_result", session_id=old, status="OK", url="http://x/1")
+        self.assertEqual(h.m.state, SLEEP)
+
+    def test_home_then_palm_starts_again(self):
+        h = Harness()
+        h.send(type="proximity", event="WAKE_UP")
+        h.send(type="gesture", gesture="PALM")
+        h.send(type="gesture", gesture="V_SIGN")
+        self.assertEqual(h.m.state, COUNTDOWN)
+        h.send(type="home")
+        self.assertEqual(h.m.state, SLEEP)
+        h.run(5)
+        self.assertEqual(h.m.state, SLEEP)        # old countdown timers are gone
+        h.send(type="gesture", gesture="PALM")
+        self.assertEqual(h.m.state, IDLE)
+        self.assertTrue(h.m.session_id)

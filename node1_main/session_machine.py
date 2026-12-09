@@ -23,6 +23,7 @@ Input events (dicts with a "type" key):
     {"type": "capture_done", "session_id": str, "shot": int, "node": str, "face_count": int?}
     {"type": "compose_result", "session_id": str, "status": "OK" | "ERROR", "url": str?, "error": str?}
     {"type": "node_status", "node": str, "online": bool}  booth/status/<node>
+    {"type": "home"}                                       kiosk home button: drop the session, back to SLEEP
 
 Week 14 (node loss and retries):
     - a session does not start while a needed node reported "offline"
@@ -259,6 +260,9 @@ class SessionMachine:
             elif (event.get("event") == "LEAVE" and self.state == IDLE
                   and self.session_id is None):
                 self._go_sleep()      # people step back during a session: ignore
+
+        elif kind == "home":
+            self._go_sleep()          # late capture/compose results no longer match: ignored
 
         elif kind == "button":
             self._start_or_advance(confirm=True)

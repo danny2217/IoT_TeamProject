@@ -100,6 +100,7 @@ TOPIC_TO_EVENT = {
     T.GAZE: lambda d: {"type": "gaze", "gaze_ok": d.get("gaze_ok")},
     T.CAPTURE_DONE: lambda d: dict(d, type="capture_done"),
     T.COMPOSE_RESULT: lambda d: dict(d, type="compose_result"),
+    T.HOME_CMD: lambda d: {"type": "home"},
 }
 
 
@@ -203,6 +204,8 @@ def main() -> None:
                     log(f"<- compose/result {item.get('status')} {item.get('url') or item.get('error')}")
                 elif kind == "gesture":
                     log(f"<- gesture {item.get('gesture')} {item.get('value') or ''}".rstrip())
+                elif kind == "home":
+                    log("<- kiosk HOME button")
                 elif kind == "proximity":
                     log(f"<- proximity {item.get('event')}")
                 elif kind == "faces":

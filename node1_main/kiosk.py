@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
-from common.booth_mqtt import T, connect, disconnect, parse_payload  # noqa: E402
+from common.booth_mqtt import T, connect, disconnect, make_payload, parse_payload  # noqa: E402
 
 NODE = "kiosk"
 PAGE = os.path.join(HERE, "kiosk.html")
@@ -69,6 +69,7 @@ class Hub:
 
 
 HUB = Hub()
+MQTT = None   # set in main(); the home button publishes through it
 
 
 def qr_svg(text: str) -> bytes:
@@ -109,6 +110,16 @@ class Handler(BaseHTTPRequestHandler):
             self._events()
         else:
             self._send(404, b"not found", "text/plain")
+
+    def do_POST(self):
+        if urlparse(self.path).path != "/home":
+            self._send(404, b"not found", "text/plain")
+            return
+        if MQTT is None or not MQTT.is_connected():
+            self._send(503, b"broker not connected", "text/plain")
+            return
+        MQTT.publish(T.HOME_CMD, make_payload(source=NODE), qos=1)
+        self._send(200, b"ok", "text/plain")
 
     def _events(self):
         self.send_response(200)
@@ -166,6 +177,8 @@ def main():
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
     client.loop_start()
+    global MQTT
+    MQTT = client
 
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     server.daemon_threads = True

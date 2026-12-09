@@ -29,6 +29,7 @@ class T:
     GAZE = "booth/vision/gaze"
     LEADER = "booth/vision/leader"      # 대표자 손 (vision 브랜치 추가, v1.2 제안)
     CAPTURE_CMD = "booth/cmd/capture"
+    HOME_CMD = "booth/cmd/home"         # 키오스크 홈 버튼 → 처음 화면(SLEEP)
     CAPTURE_DONE = "booth/capture/done"
     COMPOSE_REQUEST = "booth/compose/request"
     COMPOSE_RESULT = "booth/compose/result"
